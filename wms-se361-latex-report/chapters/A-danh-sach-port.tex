@@ -1,0 +1,64 @@
+\chapter{Danh sách port và endpoint vận hành}
+
+\section{Port ứng dụng .NET}
+\begin{table}[H]
+\centering
+\caption{Port launch profile của các ứng dụng}
+\begin{tabularx}{\textwidth}{|L{0.27\textwidth}|c|c|Y|}
+\hline
+\textbf{Service} & \textbf{HTTP} & \textbf{HTTPS} & \textbf{Công dụng} \\ \hline
+ApiGateway & 5000 & 7000 & Entry point YARP, health và HealthChecks UI. \\ \hline
+IdentityService & 5066 & 7100 & Auth, OTP, JWT và CustomerAddress. \\ \hline
+CatalogService & 5258 & 7045 & Product/Category, MongoDB và Redis. \\ \hline
+WarehouseService & 5005 & 7243 & Warehouse/Inventory/Reservation và consumer. \\ \hline
+OrderService & 5184 & 7137 & Order/Payment/Saga và consumer. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Route qua ApiGateway}
+\begin{longtable}{|L{0.34\textwidth}|L{0.24\textwidth}|L{0.32\textwidth}|}
+\caption{Route được cấu hình trong YARP}\\
+\hline
+\textbf{Gateway path} & \textbf{Đích} & \textbf{Ghi chú} \\ \hline
+\endfirsthead
+\hline
+\textbf{Gateway path} & \textbf{Đích} & \textbf{Ghi chú} \\ \hline
+\endhead
+/api/Auth/\{**catch-all\} & Identity:5066 & Đã map. \\ \hline
+/api/Category/\{**catch-all\} & Catalog:5258 & Đã map. \\ \hline
+/api/Product/\{**catch-all\} & Catalog:5258 & Đã map. \\ \hline
+/api/Warehouse/\{**catch-all\} & Warehouse:5005 & Đã map. \\ \hline
+/api/Order/\{**catch-all\} & Order:5184 & Đã map. \\ \hline
+/api/customer-addresses/\{**catch-all\} & Identity:5066 & \textbf{Chưa map}; cần bổ sung nếu client chỉ dùng Gateway. \\ \hline
+/api/Payment/\{**catch-all\} & Order:5184 & \textbf{Chưa map}; callback hiện gọi trực tiếp hoặc phải bổ sung route. \\ \hline
+\end{longtable}
+
+\section{Port hạ tầng Docker}
+\begin{table}[H]
+\centering
+\caption{Port host/container của hạ tầng local}
+\begin{tabularx}{\textwidth}{|L{0.27\textwidth}|L{0.20\textwidth}|Y|}
+\hline
+\textbf{Thành phần} & \textbf{Host $\rightarrow$ container} & \textbf{Công dụng} \\ \hline
+RabbitMQ broker & 5672 $\rightarrow$ 5672 & AMQP message bus. \\ \hline
+RabbitMQ UI & 15672 $\rightarrow$ 15672 & Quản trị queue/exchange. \\ \hline
+Redis & 6379 $\rightarrow$ 6379 & Distributed cache. \\ \hline
+PostgreSQL & 5433 $\rightarrow$ 5432 & WarehouseDb. \\ \hline
+MongoDB & 27018 $\rightarrow$ 27017 & CatalogDb. \\ \hline
+SQL Server Identity & 1434 $\rightarrow$ 1433 & IdentityDb. \\ \hline
+SQL Server Order & 1435 $\rightarrow$ 1433 & OrderDb. \\ \hline
+Seq UI & 8081 $\rightarrow$ 80 & Giao diện log. \\ \hline
+Seq ingest & 5341 $\rightarrow$ 5341 & Nhận log Serilog. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{URL debug thường dùng}
+\begin{itemize}
+  \item \url{http://localhost:5000/health}.
+  \item \url{http://localhost:5000/healthchecks-ui}.
+  \item \url{http://localhost:15672} -- RabbitMQ Management UI.
+  \item \url{http://localhost:8081} -- Seq UI.
+  \item Swagger trực tiếp: port 5066, 5258, 5005 và 5184 với suffix \code{/swagger}.
+\end{itemize}
+
+Các port trên được đối chiếu từ launchSettings, ApiGateway appsettings và docker-compose trong repository \cite{internal-ports}. Khi chạy bằng container, ứng dụng .NET dùng port nội bộ 8080 và cần mapping/cluster address riêng.

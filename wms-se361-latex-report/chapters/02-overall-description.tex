@@ -1,0 +1,72 @@
+\chapter{Mô tả tổng quan}
+
+\section{Góc nhìn sản phẩm}
+\projectname{} là backend quản lý kho kết hợp bán hàng trực tuyến. Hệ thống không phải một ứng dụng đơn lẻ mà là tập các tiến trình triển khai độc lập: ApiGateway, IdentityService, CatalogService, WarehouseService và OrderService. SharedLibrary cung cấp contract và thành phần dùng chung nhưng không phải service triển khai độc lập. Client truy cập HTTP qua YARP Gateway; các workflow cần phối hợp nhiều bounded context dùng RabbitMQ/MassTransit \cite{internal-flow}.
+
+Phiên bản repository hiện tại tập trung vào backend và hạ tầng local, chưa có frontend trong solution. Vì vậy, phạm vi đánh giá dựa trên REST API, Swagger, unit test, message consumer, saga state và cấu hình Docker/CI.
+
+\section{Đối tượng liên quan}
+\begin{table}[H]
+\centering
+\caption{Nhóm liên quan và nhu cầu chính}
+\begin{tabularx}{\textwidth}{|L{0.22\textwidth}|Y|}
+\hline
+\textbf{Đối tượng} & \textbf{Nhu cầu và trách nhiệm} \\ \hline
+Khách hàng & Đăng ký, xác thực email, đăng nhập, quản lý địa chỉ, tạo/xem/thanh toán/hủy đơn thuộc tài khoản của mình. \\ \hline
+Nhân viên kho & Quản lý kho, nhập/xuất/chuyển tồn kho, theo dõi lượng khả dụng và reservation. \\ \hline
+Quản trị viên & Quản lý category/product, kiểm soát trạng thái order và theo dõi vận hành. \\ \hline
+ZaloPay & Tạo giao dịch sandbox và callback kết quả thanh toán. \\ \hline
+Nhóm phát triển/vận hành & Build/test/deploy các service; theo dõi health, queue, correlation id và log tập trung. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Yêu cầu chức năng}
+\begin{longtable}{|L{0.12\textwidth}|L{0.30\textwidth}|L{0.48\textwidth}|}
+\caption{Yêu cầu chức năng mức hệ thống}\\
+\hline
+\textbf{Mã} & \textbf{Nhóm yêu cầu} & \textbf{Mô tả có thể kiểm chứng} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Nhóm yêu cầu} & \textbf{Mô tả có thể kiểm chứng} \\ \hline
+\endhead
+FR-01 & Tài khoản và xác thực & Hệ thống cho phép signup, xác thực/resend OTP, signin, signout và reset password; JWT chứa accountId phục vụ ownership. \\ \hline
+FR-02 & Hồ sơ giao nhận & Khách hàng CRUD nhiều địa chỉ và chọn đúng một địa chỉ mặc định. \\ \hline
+FR-03 & Danh mục sản phẩm & CRUD Category và Product; đọc dữ liệu qua cache; vô hiệu cache sau ghi. \\ \hline
+FR-04 & Quản lý kho & CRUD Warehouse; nhập kho, xuất trực tiếp, chuyển kho và xác nhận xuất phần reserved. \\ \hline
+FR-05 & Đơn hàng & Tạo order/items, truy vấn theo id/tài khoản, xem trạng thái saga, retry payment và hủy khi hợp lệ. \\ \hline
+FR-06 & Giữ/nhả tồn kho & Order saga yêu cầu WarehouseService giữ hàng; khi hủy phải nhả đúng reservation theo order. \\ \hline
+FR-07 & Thanh toán & Tạo ZaloPay link, xử lý callback idempotent và phát PaymentSuccessEvent sau khi commit. \\ \hline
+FR-08 & Đồng bộ liên service & Khi đổi ProductName, CatalogService phát UpdateProductEvent để WarehouseService cập nhật snapshot. \\ \hline
+FR-09 & Quan sát hệ thống & Cung cấp health endpoint/UI, log Seq và correlation id xuyên HTTP/message bus. \\ \hline
+\end{longtable}
+
+\section{Yêu cầu phi chức năng}
+\begin{longtable}{|L{0.15\textwidth}|L{0.23\textwidth}|L{0.52\textwidth}|}
+\caption{Yêu cầu phi chức năng và cơ chế đáp ứng}\\
+\hline
+\textbf{Mã} & \textbf{Thuộc tính} & \textbf{Yêu cầu/cơ chế} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Thuộc tính} & \textbf{Yêu cầu/cơ chế} \\ \hline
+\endhead
+NFR-01 & Tính sẵn sàng & Lỗi một bounded context không được làm mất dữ liệu của service khác; message có thể retry và workflow dùng trạng thái trung gian. \\ \hline
+NFR-02 & Nhất quán & Mỗi service sở hữu database riêng; workflow Order chấp nhận eventual consistency, dùng Saga và compensation. \\ \hline
+NFR-03 & Tin cậy message & WarehouseService dùng MassTransit EF Outbox; release stock được thiết kế idempotent khi reservation không còn. \\ \hline
+NFR-04 & Hiệu năng đọc & Catalog/Warehouse dùng Redis Cache-Aside với cache key theo danh sách/định danh và invalidation sau ghi. \\ \hline
+NFR-05 & Bảo mật & JWT bảo vệ dữ liệu khách hàng/order; secret phải nằm ngoài source; callback production phải kiểm tra MAC. \\ \hline
+NFR-06 & Khả năng quan sát & HTTP/message log có CorrelationId; Seq tập trung log; health check kiểm tra hạ tầng cốt lõi. \\ \hline
+NFR-07 & Khả năng kiểm thử & Logic nghiệp vụ nằm ở service/handler/consumer và có test project riêng; dependency ngoài được mock. \\ \hline
+NFR-08 & Khả năng triển khai & Mỗi service deployable có Dockerfile; CI restore/build, build image, test và push GHCR trên master. \\ \hline
+\end{longtable}
+
+\section{Ràng buộc và giả định}
+\begin{itemize}
+  \item Mỗi service chỉ ghi database thuộc bounded context của mình; liên kết chéo dùng id/snapshot chứ không dùng foreign key xuyên database.
+  \item RabbitMQ, Redis, MongoDB, PostgreSQL, hai SQL Server và Seq cần khả dụng để chạy đầy đủ luồng local.
+  \item Gateway hiện chỉ route Auth, Category, Product, Warehouse và Order; CustomerAddress và Payment callback chưa có route tương ứng.
+  \item Giá, tên sản phẩm trong CreateOrderDTO hiện do client gửi; báo cáo ghi nhận đây là rủi ro cần loại bỏ trước production.
+  \item Role Admin/WarehouseStaff là vai trò nghiệp vụ; một số controller chưa cài đặt authorization policy tương ứng.
+\end{itemize}
+
+\section{Ngoài phạm vi phiên bản hiện tại}
+Frontend hoàn chỉnh, deployment production/Kubernetes, quy trình hoàn tiền tự động, rate limiting, API versioning, distributed tracing chuẩn OpenTelemetry và integration/end-to-end test bằng container chưa được thể hiện hoàn chỉnh trong repository hiện tại. Các nội dung này được xem là hướng phát triển, không được trình bày như kết quả đã triển khai.

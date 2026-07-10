@@ -1,0 +1,110 @@
+\chapter{Thiết kế dữ liệu và API}
+
+\section{Nguyên tắc sở hữu dữ liệu}
+\begin{table}[H]
+\centering
+\caption{Data ownership và dữ liệu tham chiếu}
+\begin{tabularx}{\textwidth}{|L{0.20\textwidth}|L{0.28\textwidth}|Y|}
+\hline
+\textbf{Service} & \textbf{Entity chính} & \textbf{Quy tắc sở hữu} \\ \hline
+IdentityService & Account, OTP, RefreshToken, CustomerAddress & Chỉ Identity ghi IdentityDb; service khác chỉ dùng AccountId từ JWT/event. \\ \hline
+CatalogService & Product, Category & Nguồn đúng của mô tả/giá/category; ProductName ở service khác là snapshot. \\ \hline
+WarehouseService & Warehouse, Inventory, StockReservation & Sở hữu Quantity, ReservedQuantity và phân bổ tồn theo kho. \\ \hline
+OrderService & Order, OrderItem, Payment, OrderState & Sở hữu vòng đời order/payment và state/flag của saga. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Mô hình dữ liệu khái niệm}
+\begin{figure}[H]
+\centering
+\input{figures/conceptual-data-model}
+\caption{Mô hình dữ liệu khái niệm rút gọn và tham chiếu xuyên service}
+\label{fig:conceptual-data-model}
+\end{figure}
+
+Đường liền trong Hình \ref{fig:conceptual-data-model} là quan hệ nằm trong cùng database; đường nét đứt chỉ là tham chiếu logic bằng chuỗi id/snapshot. Không có foreign key từ OrderDb sang IdentityDb/CatalogDb hoặc từ WarehouseDb sang OrderDb.
+
+\section{Entity và invariant quan trọng}
+\begin{longtable}{|L{0.18\textwidth}|L{0.28\textwidth}|L{0.44\textwidth}|}
+\caption{Entity, thuộc tính chính và invariant}\\
+\hline
+\textbf{Entity} & \textbf{Thuộc tính chính} & \textbf{Invariant/ý nghĩa} \\ \hline
+\endfirsthead
+\hline
+\textbf{Entity} & \textbf{Thuộc tính chính} & \textbf{Invariant/ý nghĩa} \\ \hline
+\endhead
+Account & Username, FullName, Email, Password, Role, Status & Password lưu dạng hash; Email định danh đăng nhập; account liên kết OTP/token/address. \\ \hline
+\makecell[l]{Customer-\\Address} & AccountId, ReceiverName/Phone, Province, District, Ward, StreetAddress, IsDefault & Địa chỉ phải thuộc đúng account; tối đa một địa chỉ mặc định. \\ \hline
+Product & Name, Price, CategoryId/Name, ImageUrl, Specifications & Price dương; CategoryId hợp lệ; Specifications là map linh hoạt trong MongoDB. \\ \hline
+Warehouse & Name, Address, Capacity, Status & Capacity dương; chứa tập Inventory. \\ \hline
+Inventory & ProductId/Name, WarehouseId, Quantity, ReservedQuantity & \(0\le ReservedQuantity\le Quantity\); available bằng hiệu hai trường; dùng \code{xmin} concurrency. \\ \hline
+\makecell[l]{Stock-\\Reservation} & OrderId, ProductId, WarehouseId, Quantity & Biên lai giúp nhả đúng số lượng về đúng inventory; một order có nhiều reservation. \\ \hline
+Order & AccountId, TotalAmount, Status, PaymentMethod, thông tin nhận hàng & Tổng tiền hiện tính từ item DTO; trạng thái bắt đầu Pending và được saga/handler cập nhật. \\ \hline
+OrderItem & OrderId, ProductId/Name, Quantity, UnitPrice & Lưu snapshot phục vụ lịch sử; không foreign key đến CatalogDb. \\ \hline
+Payment & OrderId, Method, Amount, TransactionId, Status & Callback tra theo TransactionId; Completed được xử lý idempotent; có trạng thái runtime RefundNeeded. \\ \hline
+OrderState & CorrelationId, CurrentState, OrderId, IsPaid, IsStockAllocated, Version & Persist state machine; hai flag xử lý trường hợp payment/allocation đến khác thứ tự. \\ \hline
+\end{longtable}
+
+\section{Danh mục API}
+\begin{longtable}{|L{0.31\textwidth}|L{0.18\textwidth}|L{0.14\textwidth}|L{0.25\textwidth}|}
+\caption{API công khai và endpoint nghiệp vụ chính}\\
+\hline
+\textbf{Method và path} & \textbf{Service} & \textbf{Bảo vệ} & \textbf{Mục đích} \\ \hline
+\endfirsthead
+\hline
+\textbf{Method và path} & \textbf{Service} & \textbf{Bảo vệ} & \textbf{Mục đích} \\ \hline
+\endhead
+POST /api/Auth/signup & Identity & Public & Tạo account và OTP. \\ \hline
+POST /api/Auth/signin & Identity & Public & Cấp access/refresh token. \\ \hline
+POST /api/Auth/verify-otp, resend-otp & Identity & Public & Xác thực hoặc gửi lại OTP email. \\ \hline
+POST /api/Auth/reset-password-* & Identity & Public & Request, xác thực OTP và đổi mật khẩu. \\ \hline
+GET/POST /api/customer-addresses & Identity & JWT & Liệt kê/tạo địa chỉ của account. \\ \hline
+GET/PUT/DELETE /api/customer-addresses/\{id\} & Identity & JWT & Xem/sửa/xóa địa chỉ có ownership. \\ \hline
+PUT /api/customer-addresses/\{id\}/default & Identity & JWT & Đặt địa chỉ mặc định. \\ \hline
+GET/POST /api/Category & Catalog & Chưa bắt buộc & Liệt kê/tạo category. \\ \hline
+GET/PUT/DELETE /api/Category/\{id\} & Catalog & Chưa bắt buộc & Chi tiết/sửa/xóa category. \\ \hline
+GET/POST /api/Product & Catalog & Chưa bắt buộc & Liệt kê/tạo product. \\ \hline
+GET/PUT/DELETE /api/Product/\{id\} & Catalog & Chưa bắt buộc & Chi tiết/sửa/xóa product. \\ \hline
+GET/POST /api/Warehouse & Warehouse & Chưa gắn action & Liệt kê/tạo warehouse. \\ \hline
+GET/PUT/DELETE /api/Warehouse/\{id\} & Warehouse & Chưa gắn action & Chi tiết/sửa/xóa warehouse. \\ \hline
+\makecell[l]{POST /api/Warehouse/\\\{id\}/inventory} & Warehouse & Chưa gắn action & Nhập/tăng inventory. \\ \hline
+\makecell[l]{POST /api/Warehouse/\\\{id\}/stock-out} & Warehouse & Chưa gắn action & Xuất tồn khả dụng trực tiếp. \\ \hline
+\makecell[l]{POST /api/Warehouse/\\\{id\}/transfer} & Warehouse & Chưa gắn action & Chuyển tồn sang kho đích. \\ \hline
+\makecell[l]{POST /api/Warehouse/\\\{id\}/confirm-out} & Warehouse & Chưa gắn action & Chốt xuất phần đã reserved. \\ \hline
+\makecell[l]{POST /api/Warehouse/\\allocate-order,\\release-order} & Warehouse & Chưa gắn action & Endpoint kỹ thuật giữ/nhả kho; message consumer cũng gọi cùng use case. \\ \hline
+\makecell[l]{GET /api/Warehouse/\\reservations/order/\\\{orderId\}} & Warehouse & Chưa gắn action & Truy vấn reservation theo order. \\ \hline
+POST /api/Order & Order & JWT & Tạo order và khởi động saga. \\ \hline
+GET /api/Order, /\{id\}, /account & Order & JWT & Truy vấn tất cả/chi tiết/theo account. \\ \hline
+GET /api/Order/\{id\}/history & Order & JWT & Đọc OrderState/saga history rút gọn. \\ \hline
+POST /api/Order/\{id\}/cancel & Order & JWT + owner & Hủy order và bù trừ kho. \\ \hline
+\makecell[l]{POST /api/Order/\\\{id\}/retry-payment} & Order & JWT + owner & Tạo lại ZaloPay link khi Pending hoặc AwaitingPayment. \\ \hline
+PUT /api/Order/\{id\}/status & Order & JWT, chưa role & Cập nhật trạng thái thủ công; cần policy Admin. \\ \hline
+POST /api/Payment/callback & Order & Public callback & Nhận kết quả ZaloPay. \\ \hline
+\makecell[l]{POST /api/Payment/\\\{orderId\}/mock-payment} & Order & Chưa bảo vệ & Giả lập thanh toán phục vụ test; không dùng production. \\ \hline
+\end{longtable}
+
+\section{Khả năng truy cập qua ApiGateway}
+Gateway hiện map năm nhóm route dành cho Auth, Category, Product, Warehouse và Order. Hai nhóm \code{/api/customer-addresses} và \code{/api/Payment} chưa được map, vì vậy client phải gọi trực tiếp service hoặc bổ sung route. Đây là điểm cấu hình cần hoàn thiện để nguyên tắc ``một entrypoint'' đúng với toàn bộ API.
+
+\section{Response và xử lý lỗi}
+Các service dùng \code{ApiResponse<T>} với \code{StatusCode}, \code{IsSuccess}, \code{Message}, \code{Data} và \code{Errors}. GlobalException middleware chuyển exception dùng chung thành JSON thống nhất.
+
+\begin{lstlisting}[caption={Ví dụ response wrapper thành công}]
+{
+  "statusCode": 200,
+  "isSuccess": true,
+  "message": "Operation completed successfully.",
+  "data": {},
+  "errors": null
+}
+\end{lstlisting}
+
+Các HTTP status chính gồm 200/201 cho thành công, 400 cho dữ liệu/nghiệp vụ không hợp lệ, 401 khi thiếu token, 403 khi sai ownership, 404 khi không tìm thấy, 409 cho conflict/concurrency và 500 cho lỗi hệ thống không xử lý được.
+
+\section{Rủi ro thiết kế dữ liệu cần khắc phục}
+\begin{itemize}
+  \item CreateOrderDTO nhận UnitPrice/ProductName từ client; service nên truy vấn Catalog hoặc dùng cart snapshot được ký để tránh giả mạo giá.
+  \item \code{RefundNeeded} đang được gán bằng chuỗi nhưng chưa nằm trong PaymentStatus constants; cần chuẩn hóa state/enum và quy trình hoàn tiền.
+  \item Public write endpoint của Catalog/Warehouse và mock-payment cần authorization policy rõ ràng.
+  \item Snapshot ProductName/CategoryName cần cơ chế retry/dead-letter và reconciliation khi event cập nhật thất bại lâu dài.
+\end{itemize}

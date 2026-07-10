@@ -1,0 +1,27 @@
+\chapter{Giới thiệu}
+
+\section{Bối cảnh đề tài}
+Trong các hệ thống bán hàng và quản lý kho, dữ liệu sản phẩm, đơn hàng, tồn kho và tài khoản người dùng thường thay đổi độc lập nhưng lại liên kết chặt chẽ trong các luồng nghiệp vụ. Nếu toàn bộ hệ thống được triển khai dưới dạng một khối monolith, việc mở rộng, kiểm thử, triển khai và cô lập lỗi có thể trở nên khó khăn khi số lượng chức năng tăng lên.
+
+Đề tài \projectname{} hướng đến việc xây dựng một hệ thống quản lý kho và bán hàng trực tuyến theo kiến trúc microservices. Hệ thống chia nghiệp vụ thành các bounded context riêng: định danh người dùng, danh mục sản phẩm, quản lý kho, đơn hàng/thanh toán và gateway truy cập.
+
+\section{Mục tiêu đề tài}
+\begin{itemize}[leftmargin=*]
+  \item Phân tích yêu cầu của hệ thống quản lý kho và bán hàng trực tuyến.
+  \item Thiết kế hệ thống theo kiến trúc microservices, mỗi service sở hữu dữ liệu và trách nhiệm riêng.
+  \item Áp dụng các pattern như API Gateway, CQRS, Event-Driven Architecture, Saga, Outbox, Inbox, Repository, Unit of Work và Cache-Aside.
+  \item Cài đặt luồng đặt hàng phân tán giữa OrderService, WarehouseService và Payment/ZaloPay.
+  \item Đánh giá khả năng mở rộng, tính nhất quán dữ liệu cuối cùng và khả năng quan sát hệ thống.
+\end{itemize}
+
+\section{Phạm vi đề tài}
+\begin{itemize}[leftmargin=*]
+  \item Quản lý tài khoản, đăng nhập, JWT và địa chỉ khách hàng.
+  \item Quản lý danh mục và sản phẩm.
+  \item Quản lý kho, tồn kho, nhập/xuất/chuyển kho, giữ hàng và nhả hàng.
+  \item Quản lý đơn hàng, thanh toán ZaloPay sandbox, callback thanh toán và hủy đơn.
+  \item Triển khai local bằng Docker Compose cùng RabbitMQ, Redis, MongoDB, PostgreSQL, SQL Server và Seq.
+\end{itemize}
+
+\section{Cấu trúc báo cáo}
+Báo cáo gồm các chương chính: mô tả tổng quan, công nghệ sử dụng, chức năng hệ thống, kiến trúc hệ thống, use case, ứng dụng microservices, thiết kế dữ liệu/API, triển khai vận hành, kiểm thử và kết luận.

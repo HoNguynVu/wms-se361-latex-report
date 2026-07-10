@@ -1,0 +1,57 @@
+\chapter{Chức năng hệ thống}
+
+\section{IdentityService}
+\begin{itemize}
+  \item Đăng ký account với username, full name, email, password và phone; băm mật khẩu bằng BCrypt.
+  \item Sinh, gửi, xác thực và gửi lại OTP cho email verification/password reset.
+  \item Đăng nhập bằng email/password; cấp JWT có accountId và refresh token; signout bằng revoke token.
+  \item CRUD địa chỉ nhận hàng theo account; tự đặt địa chỉ đầu tiên làm mặc định, đổi/xóa default an toàn.
+\end{itemize}
+
+\section{CatalogService}
+\begin{itemize}
+  \item CRUD Category và Product trong MongoDB.
+  \item Product lưu price, category snapshot, image URL và dictionary specifications.
+  \item Cache danh sách/chi tiết category/product bằng Redis theo Cache-Aside.
+  \item Khi tên category đổi, cập nhật CategoryName trên product liên quan.
+  \item Khi ProductName đổi, publish UpdateProductEvent để WarehouseService đồng bộ snapshot.
+\end{itemize}
+
+\section{WarehouseService}
+\begin{itemize}
+  \item CRUD warehouse; query danh sách/chi tiết có cache.
+  \item Nhập inventory sau khi xác minh product từ CatalogService và kiểm tra capacity.
+  \item Xuất trực tiếp chỉ từ available stock; chuyển product giữa hai kho; xác nhận xuất phần đã reserved.
+  \item Giữ hàng cho order có thể chia qua nhiều kho; tạo StockReservation theo từng inventory.
+  \item Nhả hàng theo OrderId khi hủy; thao tác lặp không làm ReservedQuantity âm.
+  \item Xử lý optimistic concurrency bằng PostgreSQL \code{xmin}; publish success/failure event qua MassTransit EF Outbox.
+\end{itemize}
+
+\section{OrderService}
+\begin{itemize}
+  \item Tạo Order/OrderItems và thông tin giao nhận; publish OrderSubmittedEvent.
+  \item Query tất cả, theo id, theo account và đọc state/history rút gọn của saga.
+  \item Tạo ZaloPay link khi tạo order; tạo lại link cho order Pending/AwaitingPayment.
+  \item Xử lý ZaloPay callback idempotent; đánh dấu RefundNeeded nếu callback đến sau khi order Failed/Cancelled.
+  \item Hủy order có ownership check; saga bù trừ reservation và cập nhật Cancelled.
+  \item Endpoint cập nhật status và mock-payment hỗ trợ quản trị/kiểm thử nhưng hiện cần siết phân quyền.
+\end{itemize}
+
+\section{ApiGateway}
+\begin{itemize}
+  \item Reverse proxy bằng YARP cho Auth, Category, Product, Warehouse và Order.
+  \item Gắn/propagate correlation id, cấu hình CORS và structured logging.
+  \item Tổng hợp health check và HealthChecks UI cho broker/cache/database.
+  \item Route CustomerAddress và Payment chưa có trong cấu hình hiện tại.
+\end{itemize}
+
+\section{SharedLibrary}
+\begin{itemize}
+  \item Chuẩn hóa response qua \code{ApiResponse<T>} và lỗi qua exception/middleware dùng chung.
+  \item Cung cấp BaseEntity, audit/domain-event contracts và generic repository seedwork.
+  \item Chứa integration contract để producer/consumer dùng cùng schema.
+  \item Cung cấp middleware, delegating handler và MassTransit filter cho CorrelationId.
+\end{itemize}
+
+\section{Phân biệt chức năng đã cài đặt và chức năng dự kiến}
+Backend, handler, consumer, saga, Dockerfile, CI và 33 unit test đã có trong repository. Frontend, role policy đầy đủ, refund automation, production callback security, complete Compose cho application service và integration/end-to-end test chưa hoàn chỉnh; báo cáo không xem các phần này là kết quả đã đạt.

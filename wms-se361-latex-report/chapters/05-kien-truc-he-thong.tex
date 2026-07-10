@@ -1,0 +1,72 @@
+\chapter{Kiến trúc hệ thống}
+
+\section{Kiến trúc tổng thể}
+Repository gồm năm tiến trình deployable và một SharedLibrary. Client gửi request đến ApiGateway; gateway route HTTP đến service sở hữu use case. Giao tiếp cần kết quả tức thời dùng HTTP, còn workflow Order và đồng bộ ProductName dùng RabbitMQ/MassTransit. Mỗi service ghi kho dữ liệu riêng và phát message để các bounded context khác hội tụ dữ liệu \cite{internal-flow,internal-gateway}.
+
+\begin{figure}[H]
+\centering
+\input{figures/system-overview}
+\caption{Kiến trúc tổng thể và ranh giới dữ liệu}
+\label{fig:system-overview}
+\end{figure}
+
+Trong Hình \ref{fig:system-overview}, mũi tên liền là HTTP/database/cache; mũi tên nét đứt là message hoặc log bất đồng bộ. Seq chỉ nhận log, không trao đổi message nghiệp vụ với RabbitMQ.
+
+\section{Phân rã theo bounded context}
+\begin{longtable}{|L{0.20\textwidth}|L{0.22\textwidth}|L{0.48\textwidth}|}
+\caption{Bounded context và trách nhiệm service}\\
+\hline
+\textbf{Module} & \textbf{Bounded context} & \textbf{Trách nhiệm và dữ liệu sở hữu} \\ \hline
+\endfirsthead
+\hline
+\textbf{Module} & \textbf{Bounded context} & \textbf{Trách nhiệm và dữ liệu sở hữu} \\ \hline
+\endhead
+ApiGateway & Edge/Gateway & Reverse proxy YARP, CORS, correlation middleware, health endpoint/UI; không sở hữu dữ liệu nghiệp vụ. \\ \hline
+IdentityService & Identity/Profile & Account, OTP, JWT/refresh token, customer address và ownership claim. \\ \hline
+CatalogService & Catalog & Product, Category, Redis cache và event khi thay đổi ProductName. \\ \hline
+\makecell[l]{Warehouse-\\Service} & Warehouse & Warehouse, Inventory, StockReservation; invariant Quantity/ReservedQuantity; EF Outbox. \\ \hline
+OrderService & Order/Payment & Order, OrderItem, Payment, ZaloPay adapter, Order saga và cập nhật trạng thái. \\ \hline
+SharedLibrary & Shared Kernel & ApiResponse, exception/middleware, seedwork, integration contracts và observability. \\ \hline
+Tests & Quality Assurance & Unit test độc lập cho Identity, Catalog, Warehouse và Order; không deploy. \\ \hline
+\end{longtable}
+
+\section{Clean Architecture trong từng service}
+\begin{figure}[H]
+\centering
+\input{figures/clean-architecture}
+\caption{Cấu trúc layer API -- Application -- Domain -- Infrastructure}
+\label{fig:clean-architecture}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{API}: nhận HTTP/message, lấy claim và chuyển request thành service call hoặc MediatR message.
+  \item \textbf{Application}: điều phối use case, DTO, validation, mapping, saga và port đến dependency ngoài.
+  \item \textbf{Domain}: entity, invariant, domain event và repository interface.
+  \item \textbf{Infrastructure}: DbContext, migration, repository/UoW, cache, HTTP adapter và persistence saga/outbox.
+\end{itemize}
+
+IdentityService và CatalogService chủ yếu dùng Service Layer vì các use case CRUD/tuyến tính. WarehouseService và OrderService dùng CQRS/MediatR nhiều hơn do có transaction, concurrency và workflow phân tán. Đây là lựa chọn có chủ đích, không phải tất cả service buộc phải dùng cùng một pattern.
+
+\section{Kiểu giao tiếp}
+\begin{longtable}{|L{0.20\textwidth}|L{0.29\textwidth}|L{0.41\textwidth}|}
+\caption{Phân loại giao tiếp giữa các module}\\
+\hline
+\textbf{Kiểu} & \textbf{Ví dụ} & \textbf{Đặc điểm} \\ \hline
+\endfirsthead
+\hline
+\textbf{Kiểu} & \textbf{Ví dụ} & \textbf{Đặc điểm} \\ \hline
+\endhead
+HTTP qua Gateway & Client đến các API service & Cần response ngay; route tập trung nhưng gateway hiện chưa map CustomerAddress/Payment. \\ \hline
+HTTP nội bộ & Warehouse gọi Catalog khi nhập product & Cần xác minh Product và lấy ProductName; phụ thuộc khả dụng tạm thời của Catalog. \\ \hline
+Command message & AllocateOrder, ReleaseOrderStock, UpdateOrderStatus & Một đích xử lý; thể hiện yêu cầu hành động trong workflow. \\ \hline
+Event message & OrderSubmitted, InventoryAllocated/Failed, PaymentSuccess, UpdateProduct & Mô tả sự kiện đã xảy ra; consumer phản ứng bất đồng bộ. \\ \hline
+\end{longtable}
+
+\section{Nhất quán và độ tin cậy}
+Không có transaction ACID xuyên nhiều database. OrderService commit order rồi saga điều phối WarehouseService; nếu thiếu hàng, hệ thống chuyển trạng thái Failed; nếu hủy sau khi giữ, ReleaseOrderStock là hành động bù trừ. WarehouseService cấu hình MassTransit EF Outbox để message do handler phát được lưu cùng DbContext transaction và dispatch sau commit. Release handler coi việc không tìm thấy reservation là thành công, giúp message lặp không làm âm ReservedQuantity.
+
+\section{Concurrency và invariant tồn kho}
+Inventory dùng PostgreSQL \code{xmin} làm concurrency token. AvailableStock được tính bằng \(Quantity-ReservedQuantity\); xuất trực tiếp và allocate chỉ được dùng phần khả dụng. Allocation có thể chia một item qua nhiều warehouse và tạo reservation cho từng phần. Khi xảy ra \code{DbUpdateConcurrencyException}, handler phát InventoryAllocationFailedEvent và không giữ dữ liệu tracker cũ.
+
+\section{Observability}
+CorrelationIdMiddleware lấy hoặc tạo \code{X-Correlation-ID}. DelegatingHandler truyền header qua HTTP; MassTransit publish/send/consume filter truyền correlation qua message bus. Serilog đưa thuộc tính này vào Seq, giúp nối request tạo order với message allocation, callback và cập nhật trạng thái.

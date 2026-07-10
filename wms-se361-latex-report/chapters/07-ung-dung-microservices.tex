@@ -1,0 +1,115 @@
+\chapter{Ứng dụng Microservices trong hệ thống}
+\label{chap:microservices}
+
+\section{Lý do chọn feature Order}
+Order là feature thể hiện rõ nhất đặc trưng microservices: dữ liệu đơn/thanh toán thuộc OrderService, tồn kho/reservation thuộc WarehouseService, còn kết quả thanh toán do ZaloPay cung cấp. Không service nào được mở transaction trực tiếp trên database của service khác. Vì vậy, một order phải được hoàn thành bằng nhiều local transaction, message và hành động bù trừ \cite{internal-patterns,internal-gateway}.
+
+\begin{figure}[H]
+\centering
+\input{figures/order-saga-flow}
+\caption{Luồng microservices của feature Order}
+\label{fig:order-saga-flow}
+\end{figure}
+
+\section{Message contract trong workflow}
+\begin{longtable}{|L{0.23\textwidth}|L{0.18\textwidth}|L{0.17\textwidth}|L{0.30\textwidth}|}
+\caption{Event/command của Order saga}\\
+\hline
+\textbf{Message} & \textbf{Producer} & \textbf{Consumer} & \textbf{Mục đích} \\ \hline
+\endfirsthead
+\hline
+\textbf{Message} & \textbf{Producer} & \textbf{Consumer} & \textbf{Mục đích} \\ \hline
+\endhead
+\makecell[l]{OrderSubmitted\\Event} & CreateOrder handler & Order saga & Khởi tạo saga theo OrderId và chuyển sang phân bổ tồn. \\ \hline
+\makecell[l]{AllocateOrder\\Command} & Order saga & Warehouse consumer & Yêu cầu giữ số lượng từng ProductId. \\ \hline
+\makecell[l]{InventoryAllocated\\Event} & Warehouse handler & Order saga & Xác nhận toàn bộ item đã được giữ. \\ \hline
+\makecell[l]{Inventory\\AllocationFailed\\Event} & Warehouse handler & Order saga & Báo thiếu tồn, concurrency hoặc lỗi xử lý. \\ \hline
+\makecell[l]{PaymentSuccess\\Event} & Callback/mock handler & Order saga & Ghi nhận payment thành công, có thể đến trước/sau allocation. \\ \hline
+\makecell[l]{OrderCancelled\\Event} & Cancel/status handler & Order saga & Kích hoạt compensation khi hủy. \\ \hline
+\makecell[l]{ReleaseOrderStock\\Command} & Order saga & Warehouse consumer & Nhả toàn bộ StockReservation theo OrderId. \\ \hline
+\makecell[l]{UpdateOrderStatus\\Command} & Order saga & Order consumer & Cập nhật Order.Status trong OrderDb. \\ \hline
+\makecell[l]{UpdateProduct\\Event} & Catalog service & Warehouse consumer & Đồng bộ ProductName snapshot ở inventory. \\ \hline
+\end{longtable}
+
+\section{Saga State Machine}
+\begin{figure}[H]
+\centering
+\input{figures/order-state-machine}
+\caption{State machine đang được cài đặt cho Order saga}
+\label{fig:order-state-machine}
+\end{figure}
+
+State của saga và status của entity Order là hai khái niệm khác nhau. Saga có \code{AllocatingStock}, \code{AwaitingPayment}, \code{Completed}, \code{Failed}, \code{Cancelled}; khi saga đạt \code{Completed}, code hiện publish trạng thái Order là \code{Paid}, không phải chuỗi \code{Completed}. Hai flag \code{IsPaid} và \code{IsStockAllocated} giải quyết race condition:
+
+\begin{itemize}
+  \item Allocation đến trước: saga chuyển AwaitingPayment, chờ PaymentSuccess.
+  \item Payment đến trước: saga vẫn ở AllocatingStock nhưng đặt IsPaid=true; khi InventoryAllocated đến, saga chuyển thẳng Completed và cập nhật Order Paid.
+  \item Allocation thất bại: saga chuyển Failed và gửi lý do qua UpdateOrderStatusCommand.
+  \item Hủy sau allocation: saga gửi ReleaseOrderStockCommand trước/đồng thời với cập nhật Cancelled.
+\end{itemize}
+
+\section{Transactional Outbox}
+WarehouseService đăng ký EF Outbox với WarehouseDbContext trên PostgreSQL và dùng \code{UseBusOutbox()}. DbContext có các bảng InboxState, OutboxMessage và OutboxState. Mục tiêu là gắn business changes và message cần publish vào cùng local transaction:
+
+\begin{enumerate}
+  \item Handler thay đổi Inventory và StockReservation.
+  \item Lệnh publish được MassTransit ghi vào outbox của cùng DbContext.
+  \item SaveChanges commit business row và outbox row.
+  \item Dispatcher gửi message đến RabbitMQ sau commit; nếu process dừng, row vẫn còn để gửi lại.
+\end{enumerate}
+
+Outbox giảm dual-write failure nhưng không biến nhiều database thành một transaction. Consumer vẫn phải chấp nhận message có thể bị giao lại.
+
+\section{Inbox và idempotency}
+WarehouseDbContext đã khai báo entity cho InboxState, nhưng bằng chứng mạnh nhất trong cấu hình hiện tại là bus outbox. Không nên khẳng định mọi consumer đã có chính sách inbox hoàn chỉnh nếu chưa cấu hình consumer outbox/duplicate detection cụ thể. Idempotency ở mức nghiệp vụ hiện thấy rõ tại:
+
+\begin{itemize}
+  \item ReleaseOrderCommandHandler trả success khi không còn reservation, nên release lặp không tiếp tục giảm ReservedQuantity.
+  \item Payment callback trả success nếu Payment đã Completed, tránh publish/lưu lại cùng kết quả.
+  \item Saga correlate mọi event theo OrderId để gom đúng workflow.
+\end{itemize}
+
+AllocateOrder cần cơ chế chống lặp mạnh hơn theo OrderId/message id, vì nhận cùng command hai lần trước khi có duplicate detection đầy đủ có thể tạo reservation lặp. Đây là hạng mục cần test tích hợp với RabbitMQ và database thật.
+
+\section{CQRS và Service Layer}
+WarehouseService và OrderService dùng MediatR cho command/query phức tạp; controller/consumer chỉ tạo request, handler giữ logic transaction. IdentityService và CatalogService dùng Service Layer vì use case chủ yếu tuyến tính/CRUD. Sự khác biệt này giảm số class không cần thiết mà vẫn giữ controller mỏng.
+
+\section{Cache-Aside và eventual consistency}
+Catalog/Warehouse query Redis trước, đọc database khi cache miss và đặt TTL; create/update/delete vô hiệu key liên quan. ProductName được denormalize sang Inventory để hiển thị mà không phải gọi Catalog cho mọi query. Khi đổi tên, UpdateProductEvent làm dữ liệu hội tụ. Nếu consumer lỗi lâu dài, snapshot có thể stale, vì vậy production cần retry/dead-letter và reconciliation job.
+
+\section{Luồng thành công}
+\begin{enumerate}
+  \item Client đăng nhập và nhận JWT có accountId.
+  \item Client tạo order qua Gateway; OrderService commit Order/OrderItems.
+  \item OrderSubmittedEvent khởi tạo saga và AllocateOrderCommand.
+  \item WarehouseService xếp inventory theo available stock giảm dần, có thể chia một item qua nhiều kho.
+  \item Handler tăng ReservedQuantity, tạo StockReservation và phát InventoryAllocatedEvent.
+  \item Saga chuyển AwaitingPayment nếu chưa paid.
+  \item ZaloPay callback commit Payment Completed/Order Paid rồi phát PaymentSuccessEvent.
+  \item Saga chuyển Completed logic và phát UpdateOrderStatusCommand(Paid).
+\end{enumerate}
+
+\section{Luồng lỗi và bù trừ}
+\subsection{Thiếu hàng hoặc concurrency conflict}
+Handler clear tracker, phát InventoryAllocationFailedEvent với reason và trả response 400/409/500 phù hợp. Saga chuyển Failed. Nếu payment cũ vẫn được thực hiện sau đó, callback đánh dấu Payment \code{RefundNeeded}; quy trình hoàn tiền tự động chưa được cài đặt.
+
+\subsection{Hủy sau khi giữ hàng}
+OrderCancelledEvent làm saga phát ReleaseOrderStockCommand. WarehouseService tìm tất cả reservation theo OrderId, giảm ReservedQuantity và xóa từng biên lai. Quantity không thay đổi vì hàng mới chỉ được giữ, chưa xuất vật lý.
+
+\subsection{Message hoặc service tạm thời lỗi}
+Eventual consistency cho phép trạng thái trung gian tồn tại trong một khoảng thời gian. Người vận hành dùng OrderState, queue RabbitMQ và log theo CorrelationId để phân biệt message đang chờ, consumer lỗi hay saga chưa nhận đủ hai điều kiện payment/stock.
+
+\section{Đánh giá pattern}
+\begin{table}[H]
+\centering
+\caption{Ưu điểm, chi phí và kiểm soát cần thiết}
+\begin{tabularx}{\textwidth}{|L{0.20\textwidth}|Y|}
+\hline
+\textbf{Khía cạnh} & \textbf{Đánh giá trong project} \\ \hline
+Ranh giới nghiệp vụ & Order không ghi WarehouseDb; Warehouse giữ invariant tồn kho; service có thể thay đổi schema độc lập hơn. \\ \hline
+Độ tin cậy & Saga/Outbox và idempotent release/callback giảm một số failure mode; duplicate allocation vẫn cần hardening. \\ \hline
+Khả năng mở rộng & Có thể scale service/consumer độc lập, nhưng phải quản lý ordering, concurrency và pressure trên broker/database. \\ \hline
+Độ phức tạp & Nhiều trạng thái trung gian, database và tool vận hành; debug cần correlation id và hiểu message flow. \\ \hline
+Bảo mật & Gateway/JWT tạo nền tảng, nhưng Catalog/Warehouse role policy và payment callback production chưa hoàn thiện. \\ \hline
+\end{tabularx}
+\end{table}

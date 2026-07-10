@@ -1,0 +1,17 @@
+\begin{tikzpicture}[
+  node distance=0.38cm,
+  flowstep/.style={draw=black,rounded corners,text width=11.0cm,minimum width=11.3cm,minimum height=0.60cm,align=left,fill=white,inner xsep=6pt},
+  flowevent/.style={draw=black,dashed,rounded corners,text width=11.0cm,minimum width=11.3cm,minimum height=0.60cm,align=left,fill=white,inner xsep=6pt},
+  arr/.style={-{Latex},thick,draw=black}
+]
+\node[flowstep] (s1) {1. Client gọi \textbf{POST /api/Order} qua ApiGateway kèm JWT};
+\node[flowstep,below=of s1] (s2) {2. OrderService commit Order và OrderItems trong OrderDb};
+\node[flowevent,below=of s2] (s3) {3. Publish \textbf{OrderSubmittedEvent}; Saga tạo state và gửi \textbf{AllocateOrderCommand}};
+\node[flowstep,below=of s3] (s4) {4. WarehouseService tính AvailableStock, tăng ReservedQuantity và tạo StockReservation};
+\node[flowevent,below=of s4] (s5) {5a. Thành công: \textbf{InventoryAllocatedEvent}; 5b. Thất bại: \textbf{InventoryAllocationFailedEvent}};
+\node[flowstep,below=of s5] (s6) {6. Saga cập nhật AwaitingPayment/Paid hoặc Failed bằng \textbf{UpdateOrderStatusCommand}};
+\node[flowevent,below=of s6] (s7) {7. ZaloPay callback commit payment rồi publish \textbf{PaymentSuccessEvent}};
+\node[flowstep,below=of s7] (s8) {8. Nếu payment và stock đều thành công, Saga đạt trạng thái Completed; Order có trạng thái Paid};
+\node[flowevent,below=of s8] (s9) {9. Khi hủy: \textbf{OrderCancelledEvent} $\rightarrow$ \textbf{ReleaseOrderStockCommand} $\rightarrow$ Order Cancelled};
+\foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6,s6/s7,s7/s8,s8/s9}{\draw[arr] (\a) -- (\b);}
+\end{tikzpicture}

@@ -1,0 +1,71 @@
+\chapter{Công nghệ sử dụng}
+
+Danh sách công nghệ dưới đây được đối chiếu từ project reference, các file \code{Program.cs}, Docker Compose và tài liệu kiến trúc nội bộ \cite{repo-services,repo-docker-compose,internal-patterns}.
+
+\section{Nền tảng backend}
+\begin{table}[H]
+\centering
+\caption{Công nghệ backend và vị trí áp dụng}
+\begin{tabularx}{\textwidth}{|L{0.27\textwidth}|Y|}
+\hline
+\textbf{Công nghệ} & \textbf{Vai trò trong hệ thống} \\ \hline
+.NET 8 / C\# & Nền tảng build toàn bộ service, shared library và test project. \\ \hline
+ASP.NET Core Web API & Controller, middleware, JWT authentication, Swagger và dependency injection. \\ \hline
+Entity Framework Core & Mapping/migration/transaction cho IdentityDb, WarehouseDb, OrderDb và saga state. \\ \hline
+MongoDB Driver & Truy cập collection Product/Category của CatalogService. \\ \hline
+MediatR & CQRS command/query và pipeline behavior trong WarehouseService, OrderService. \\ \hline
+AutoMapper & Mapping entity, request/response DTO tại các application layer. \\ \hline
+FluentValidation & Kiểm tra command của WarehouseService trước khi handler thực thi. \\ \hline
+BCrypt/JWT Bearer & Băm/kiểm tra mật khẩu và xác thực request bằng access token. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Giao tiếp và kiến trúc phân tán}
+\begin{table}[H]
+\centering
+\caption{Công nghệ giao tiếp và hạ tầng}
+\begin{tabularx}{\textwidth}{|L{0.27\textwidth}|Y|}
+\hline
+\textbf{Thành phần} & \textbf{Vai trò} \\ \hline
+YARP & Reverse proxy tại ApiGateway; ánh xạ path đến cluster/service nội bộ. \\ \hline
+RabbitMQ & Message broker cho command/event của Order, Warehouse và Catalog. \\ \hline
+MassTransit & Consumer, publish/send abstraction, saga state machine, EF Outbox và correlation filter. \\ \hline
+Redis & Distributed cache cho Product, Category và Warehouse theo Cache-Aside. \\ \hline
+Serilog + Seq & Structured logging và tra cứu tập trung theo CorrelationId/OrderId. \\ \hline
+HealthChecks UI & Tổng hợp trạng thái RabbitMQ, Redis và các database tại Gateway. \\ \hline
+Docker/Docker Compose & Đóng gói service và khởi tạo hạ tầng local lặp lại được. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Database per Service}
+\begin{table}[H]
+\centering
+\caption{Công nghệ lưu trữ theo bounded context}
+\begin{tabularx}{\textwidth}{|L{0.23\textwidth}|L{0.23\textwidth}|Y|}
+\hline
+\textbf{Service} & \textbf{Kho dữ liệu} & \textbf{Dữ liệu sở hữu} \\ \hline
+IdentityService & SQL Server & Account, OTP, refresh token, CustomerAddress. \\ \hline
+CatalogService & MongoDB & Product, Category và thông tin linh hoạt Specifications. \\ \hline
+WarehouseService & PostgreSQL & Warehouse, Inventory, StockReservation, MassTransit inbox/outbox. \\ \hline
+OrderService & SQL Server & Order, OrderItem, Payment, OrderState của saga. \\ \hline
+Catalog/Warehouse & Redis & Cache danh sách/chi tiết; không phải nguồn dữ liệu chuẩn. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Công nghệ kiểm thử và CI}
+\begin{table}[H]
+\centering
+\caption{Công cụ bảo đảm chất lượng}
+\begin{tabularx}{\textwidth}{|L{0.27\textwidth}|Y|}
+\hline
+\textbf{Công cụ} & \textbf{Mục đích} \\ \hline
+xUnit & Tổ chức 33 unit test hiện có trong bốn test project. \\ \hline
+Moq & Mock repository, unit of work, cache, publish endpoint, payment và external dependency. \\ \hline
+FluentAssertions & Biểu diễn assertion rõ ràng trong test service/handler/consumer. \\ \hline
+coverlet.collector & Nền tảng thu thập coverage khi cấu hình lệnh test phù hợp. \\ \hline
+GitHub Actions & Restore/build solution, build Docker image, chạy unit test và push image GHCR trên master. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Lý do lựa chọn}
+.NET và ASP.NET Core phù hợp với cách chia solution nhiều project, hỗ trợ dependency injection và middleware thống nhất. EF Core cho phép dùng cùng mô hình lập trình với SQL Server/PostgreSQL, trong khi MongoDB phù hợp cấu trúc product có trường specifications linh hoạt. RabbitMQ/MassTransit đáp ứng luồng bất đồng bộ dài hạn, còn Redis giảm chi phí đọc lặp. Việc kết hợp nhiều công nghệ làm tăng chi phí vận hành, nhưng phản ánh đúng mục tiêu học tập về polyglot persistence, database-per-service và eventual consistency.

@@ -1,0 +1,35 @@
+\chapter{Ma trận truy vết yêu cầu}
+
+Ma trận này liên kết yêu cầu, use case, endpoint/message và bằng chứng test hiện có. ``Chưa có'' nghĩa là chưa tìm thấy test trực tiếp trong repository, không đồng nghĩa chức năng chắc chắn sai.
+
+\begin{longtable}{|L{0.10\textwidth}|L{0.12\textwidth}|L{0.30\textwidth}|L{0.36\textwidth}|}
+\caption{Traceability giữa yêu cầu, UC, cài đặt và kiểm thử}\\
+\hline
+\textbf{Yêu cầu} & \textbf{UC} & \textbf{API/message chính} & \textbf{Bằng chứng và khoảng trống} \\ \hline
+\endfirsthead
+\hline
+\textbf{Yêu cầu} & \textbf{UC} & \textbf{API/message chính} & \textbf{Bằng chứng và khoảng trống} \\ \hline
+\endhead
+FR-01 & UC-01, 02 & /api/Auth/* & 3 AuthServiceTests; chưa có test JWT expiry/refresh/signout/reset đầy đủ. \\ \hline
+FR-02 & UC-03 & /api/customer-addresses/* & 4 CustomerAddressServiceTests; controller authorization cần integration test. \\ \hline
+FR-03 & UC-04, 05 & /api/Category, /api/Product, UpdateProductEvent & 8 Catalog tests; thiếu integration test MongoDB/Redis/RabbitMQ. \\ \hline
+FR-04 & UC-06--09 & /api/Warehouse/* & 4 warehouse handler test; DirectStockOut/Transfer/ConfirmOut chưa được test trực tiếp. \\ \hline
+FR-05 & UC-10--12 & /api/Order/* & 5 order handler test; history/retry/update status chưa được test trực tiếp. \\ \hline
+FR-06 & UC-10, 12 & AllocateOrderCommand, ReleaseOrderStockCommand & 3 stock handler + 2 consumer test; thiếu duplicate/concurrency integration test. \\ \hline
+FR-07 & UC-11 & /api/Payment/callback, PaymentSuccessEvent & 4 payment test; thiếu MAC production/replay/refund test. \\ \hline
+FR-08 & UC-05 & UpdateProductEvent & Product update test xác minh publish; thiếu consumer integration/reconciliation test. \\ \hline
+FR-09 & UC-13 & /health, Seq, correlation filters & Chưa có automated test health/correlation end-to-end. \\ \hline
+NFR-03 & UC-10--12 & EF Outbox, idempotent release/callback & Có unit test nghiệp vụ; chưa test outbox atomicity với PostgreSQL thật. \\ \hline
+NFR-05 & Tất cả & JWT, ownership, MAC & Có cancel ownership/address logic; Catalog/Warehouse RBAC và Payment MAC còn khoảng trống. \\ \hline
+NFR-08 & Tất cả & CI workflow, Dockerfile & CI định nghĩa build/test/image; chưa có deploy stage/rollback test. \\ \hline
+\end{longtable}
+
+\section{Ưu tiên hoàn thiện}
+\begin{enumerate}
+  \item Bảo vệ các API ghi Catalog/Warehouse và endpoint quản trị bằng JWT, role/policy; thêm ownership cho order query.
+  \item Không nhận UnitPrice tin cậy từ client; lấy giá từ Catalog hoặc cart snapshot có chữ ký.
+  \item Bật kiểm tra MAC ZaloPay ở production và chuẩn hóa RefundNeeded thành trạng thái chính thức.
+  \item Thêm idempotency/duplicate detection cho AllocateOrder và integration test Outbox/concurrency/event ordering.
+  \item Bổ sung Gateway route CustomerAddress/Payment và automated route test.
+  \item Thêm Compose/Kubernetes manifest cho application services, secret management và deployment rollback.
+\end{enumerate}

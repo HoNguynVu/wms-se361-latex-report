@@ -1,0 +1,160 @@
+% Định dạng thống nhất theo mẫu báo cáo của Khoa Công nghệ Phần mềm - UIT.
+% Build khuyến nghị: latexmk -xelatex main.tex
+
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+  \defaultfontfeatures{Ligatures=TeX}
+  \IfFontExistsTF{Times New Roman}
+    {\setmainfont{Times New Roman}}
+    {\IfFontExistsTF{Tinos}{\setmainfont{Tinos}}{\setmainfont{TeX Gyre Termes}}}
+  \IfFontExistsTF{Arial}
+    {\setsansfont{Arial}}
+    {\IfFontExistsTF{Liberation Sans}{\setsansfont{Liberation Sans}}{\setsansfont{TeX Gyre Heros}}}
+  \IfFontExistsTF{Consolas}
+    {\setmonofont[Scale=MatchLowercase]{Consolas}}
+    {\IfFontExistsTF{Courier New}{\setmonofont[Scale=MatchLowercase]{Courier New}}{\setmonofont{Latin Modern Mono}}}
+\else
+  \errmessage{Vui lòng biên dịch báo cáo bằng XeLaTeX}
+\fi
+
+\usepackage[vietnamese]{babel}
+\usepackage{geometry}
+\geometry{a4paper,left=3cm,right=2cm,top=2cm,bottom=2cm}
+
+\usepackage{setspace}
+\usepackage{anyfontsize}
+\AtBeginDocument{\fontsize{13}{19.5}\selectfont}
+\onehalfspacing
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\emergencystretch=2em
+
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,shapes.geometric,shapes.misc,calc}
+
+\usepackage{listings}
+\definecolor{codebg}{gray}{0.96}
+\lstdefinestyle{wmscode}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{black},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=2
+}
+\lstset{style=wmscode}
+
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink,noabbrev]{cleveref}
+\usepackage{csquotes}
+\usepackage[backend=biber,style=ieee,sorting=none]{biblatex}
+\addbibresource{references.bib}
+\DeclareLanguageMapping{vietnamese}{english}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\centering\fontsize{18}{22}\selectfont}
+  {Chương \thechapter:}
+  {0pt}
+  {\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{0pt}{18pt}
+
+\renewcommand{\cftchappresnum}{Chương }
+\renewcommand{\cftchapaftersnum}{:}
+\setlength{\cftchapnumwidth}{6.2em}
+
+\titleformat{\section}
+  {\normalfont\bfseries\fontsize{13}{16}\selectfont}
+  {\thesection}{0.75em}{}
+\titleformat{\subsection}
+  {\normalfont\bfseries\fontsize{13}{16}\selectfont}
+  {\thesubsection}{0.75em}{}
+\titleformat{\subsubsection}
+  {\normalfont\bfseries\fontsize{13}{16}\selectfont}
+  {\thesubsubsection}{0.75em}{}
+
+\captionsetup{font=normalsize,labelfont=bf,labelsep=period}
+\renewcommand{\arraystretch}{1.2}
+\setlength{\LTpre}{6pt}
+\setlength{\LTpost}{6pt}
+\setlist[itemize]{leftmargin=1.25cm,itemsep=0pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.25cm,itemsep=0pt,topsep=2pt}
+
+\renewcommand{\contentsname}{MỤC LỤC}
+\renewcommand{\listtablename}{DANH MỤC BẢNG}
+\renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}
+\renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}
+\renewcommand{\tablename}{Bảng}
+\renewcommand{\figurename}{Hình}
+
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcommand{\projectname}{Warehouse Management System}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\placeholder}[1]{\textit{<#1>}}
+
+\newenvironment{ucspec}[1]{%
+  \begin{longtable}{|L{0.25\textwidth}|L{0.65\textwidth}|}
+  \caption{#1}\\
+  \hline
+  \textbf{Thành phần} & \textbf{Nội dung} \\
+  \hline
+  \endfirsthead
+  \hline
+  \textbf{Thành phần} & \textbf{Nội dung} \\
+  \hline
+  \endhead
+}{\end{longtable}}
+
+\newenvironment{ucsteps}{%
+  \begin{minipage}[t]{\linewidth}
+  \begin{enumerate}[label=\textbf{Bước \arabic*:},leftmargin=1.55cm,itemsep=0pt,topsep=0pt]
+}{%
+  \end{enumerate}
+  \end{minipage}
+}
+
+% Các style UC cố định ở dạng đen trắng để in và xuất PDF ổn định.
+\tikzset{
+  ucactor/.style={rectangle,rounded corners=2pt,draw=black,thick,align=center,
+    text width=2.5cm,minimum height=0.9cm,fill=white},
+  usecase/.style={ellipse,draw=black,thick,align=center,text width=3.6cm,
+    minimum height=0.9cm,fill=white},
+  ucboundary/.style={rectangle,rounded corners=4pt,draw=black,dashed,
+    inner xsep=14pt,inner ysep=14pt},
+  ucassoc/.style={draw=black,thick},
+  ucinclude/.style={draw=black,dashed,-{Latex[length=2mm]},thick}
+}
+
+\hypersetup{
+  pdftitle={Báo cáo Warehouse Management System - SE361.Q21},
+  pdfauthor={Hồ Nguyên Vũ; Nguyễn Quang Vinh},
+  pdfsubject={Microservices, Warehouse Management System},
+  pdfkeywords={SE361, microservices, saga, outbox, inbox, warehouse}
+}

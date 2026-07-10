@@ -1,0 +1,29 @@
+\chapter{Kết luận và hướng phát triển}
+
+\section{Kết quả đạt được}
+Đồ án đã xây dựng backend quản lý kho/bán hàng theo năm tiến trình microservice và SharedLibrary. Ranh giới Identity, Catalog, Warehouse và Order tương đối rõ; mỗi service sở hữu kho dữ liệu riêng. ApiGateway cung cấp entrypoint HTTP cho các route chính; RabbitMQ/MassTransit đảm nhiệm command/event; Redis hỗ trợ cache; Seq/correlation id hỗ trợ quan sát.
+
+Feature Order minh họa đầy đủ nhất cho kiến trúc phân tán: local transaction tạo order, Saga điều phối allocation/payment/cancel, WarehouseService giữ invariant tồn kho, EF Outbox tăng độ tin cậy publish và release stock thực hiện compensation. Báo cáo đã đặc tả 13 use case, lập ma trận truy vết yêu cầu--API--test và kiểm tra 33 unit test: tất cả đều đạt.
+
+\section{Hạn chế và rủi ro}
+\begin{itemize}
+  \item Catalog/Warehouse write API, mock-payment và cập nhật trạng thái chưa có role policy tương xứng với actor nghiệp vụ.
+  \item Gateway thiếu route CustomerAddress/Payment nên chưa bao phủ đúng nguyên tắc một entrypoint.
+  \item CreateOrder tin ProductName/UnitPrice từ client; đây là rủi ro sửa giá.
+  \item Callback sandbox bỏ qua MAC sai; RefundNeeded chưa được chuẩn hóa trong PaymentStatus và chưa có hoàn tiền tự động.
+  \item Outbox/inbox, duplicate allocation, event ordering và concurrency mới chủ yếu được suy luận/test đơn vị, chưa được xác minh bằng integration test với hạ tầng thật.
+  \item Docker Compose chỉ chạy infrastructure, chưa orchestration toàn bộ application service.
+\end{itemize}
+
+\section{Hướng phát triển ưu tiên}
+\begin{enumerate}
+  \item Hoàn thiện JWT/RBAC/ownership và bảo vệ management endpoint theo policy.
+  \item Xác minh giá/tên sản phẩm phía server; bổ sung cart/checkout boundary rõ ràng.
+  \item Thêm idempotency key/inbox cho allocation, retry/dead-letter/reconciliation cho message.
+  \item Viết integration test bằng container cho PostgreSQL, SQL Server, MongoDB, Redis và RabbitMQ; kiểm tra outbox atomicity/race condition.
+  \item Chuẩn hóa payment state, bật MAC nghiêm ngặt, chống replay và cài đặt refund workflow.
+  \item Bổ sung Gateway route, frontend, production Compose/Kubernetes, secret manager, OpenTelemetry và dashboard cảnh báo.
+\end{enumerate}
+
+\section{Đánh giá tổng quát}
+Project đạt mục tiêu minh họa nhiều pattern quan trọng của microservices trên một workflow có trạng thái dài hạn. Giá trị lớn nhất không nằm ở số lượng công nghệ mà ở việc Warehouse giữ quyền sở hữu tồn kho và Order phối hợp qua message thay vì ghi chéo database. Để tiến từ đồ án sang hệ thống production, ưu tiên nên là bảo mật, idempotency, integration test và vận hành có kiểm soát thay vì tiếp tục bổ sung service mới.

@@ -1,0 +1,43 @@
+% !TEX program = xelatex
+\documentclass[12pt,a4paper,oneside]{report}
+
+\input{preamble}
+\input{metadata}
+
+\begin{document}
+
+\input{chapters/00-cover}
+
+\pagenumbering{roman}
+\input{chapters/00-abstract}
+\tableofcontents
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC BẢNG}
+\listoftables
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{DANH MỤC HÌNH ẢNH}
+\listoffigures
+\clearpage
+
+\pagenumbering{arabic}
+\input{chapters/01-gioi-thieu}
+\input{chapters/02-overall-description}
+\input{chapters/03-cong-nghe-su-dung}
+\input{chapters/04-chuc-nang-he-thong}
+\input{chapters/05-kien-truc-he-thong}
+\input{chapters/06-use-case}
+\input{chapters/07-ung-dung-microservices}
+\input{chapters/08-thiet-ke-du-lieu-va-api}
+\input{chapters/09-trien-khai-van-hanh}
+\input{chapters/10-kiem-thu}
+\input{chapters/11-ket-luan}
+
+\appendix
+\input{chapters/A-danh-sach-port}
+\input{chapters/B-goi-y-mo-rong}
+
+\printbibliography[heading=bibintoc,title={TÀI LIỆU THAM KHẢO}]
+
+\end{document}

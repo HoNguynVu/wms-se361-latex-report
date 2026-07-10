@@ -1,0 +1,35 @@
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize]
+\node[ucactor] (admin) at (4.25,4.8) {Quản trị viên};
+\node[ucactor] (staff) at (4.25,-5.2) {Nhân viên kho};
+\node[ucactor] (catalog) at (11.2,1.8) {CatalogService};
+\node[ucactor] (order) at (11.2,-2.5) {OrderService};
+
+\node[usecase] (category) at (2.0,2.6) {Quản lý danh mục};
+\node[usecase] (product) at (6.5,2.6) {Quản lý sản phẩm};
+\node[usecase] (warehouse) at (2.0,0.7) {Quản lý kho};
+\node[usecase] (stockin) at (6.5,0.7) {Nhập kho};
+\node[usecase] (stockout) at (2.0,-1.2) {Xuất kho trực tiếp};
+\node[usecase] (transfer) at (6.5,-1.2) {Chuyển kho};
+\node[usecase] (reserve) at (2.0,-3.1) {Giữ tồn kho cho đơn};
+\node[usecase] (release) at (6.5,-3.1) {Nhả tồn kho};
+
+\node[ucboundary,fit=(category)(product)(warehouse)(stockin)(stockout)(transfer)(reserve)(release)] (system) {};
+
+\draw[ucassoc] (admin) -- (category);
+\draw[ucassoc] (admin) -- (product);
+\draw[ucassoc] (staff.west) -- (-0.6,-5.2);
+\draw[ucassoc] (-0.6,-5.2) -- (-0.6,0.7);
+\draw[ucassoc] (-0.6,0.7) -- (warehouse.west);
+\draw[ucassoc] (-0.6,-1.2) -- (stockout.west);
+\draw[ucassoc] (staff.east) -- (9.1,-5.2);
+\draw[ucassoc] (9.1,-5.2) -- (9.1,0.7);
+\draw[ucassoc] (stockin.east) -- (9.1,0.7);
+\draw[ucassoc] (transfer.east) -- (9.1,-1.2);
+\draw[ucassoc] (catalog) -- (product);
+\draw[ucassoc] (catalog) -- (stockin);
+\draw[ucassoc] (order) -- (reserve);
+\draw[ucassoc] (order) -- (release);
+\node[fill=white,font=\bfseries] at (system.north) {CatalogService và WarehouseService};
+\end{tikzpicture}%
+}

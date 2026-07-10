@@ -1,0 +1,28 @@
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  entity/.style={draw=black,rounded corners,minimum width=2.7cm,minimum height=0.8cm,align=center,fill=white},
+  arr/.style={-{Latex},thick,draw=black},
+  ref/.style={-{Latex},thick,dashed,draw=black}
+]
+\node[entity] (account) {IdentityDb\\Account};
+\node[entity,below=1.0cm of account] (address) {CustomerAddress};
+\node[entity,right=2.0cm of account] (order) {OrderDb\\Order};
+\node[entity,below=1.0cm of order] (payment) {Payment};
+\node[entity,right=2.0cm of order] (item) {OrderItem};
+\node[entity,right=2.0cm of item] (product) {CatalogDb\\Product};
+\node[entity,below=1.0cm of product] (category) {Category};
+\node[entity,below=1.2cm of item] (reservation) {WarehouseDb\\StockReservation};
+\node[entity,right=2.0cm of reservation] (inventory) {Inventory};
+\node[entity,below=1.0cm of inventory] (warehouse) {Warehouse};
+
+\draw[arr] (account) -- node[left,font=\scriptsize]{1--n} (address);
+\draw[arr] (order) -- node[right,font=\scriptsize]{1--1} (payment);
+\draw[arr] (order) -- node[above,font=\scriptsize]{1--n} (item);
+\draw[arr] (product) -- node[right,font=\scriptsize]{n--1} (category);
+\draw[arr] (reservation) -- (inventory);
+\draw[arr] (inventory) -- node[right,font=\scriptsize]{n--1} (warehouse);
+\draw[ref] (account) -- node[above,font=\scriptsize]{AccountId} (order);
+\draw[ref] (item) -- node[above,font=\scriptsize]{ProductId/snapshot} (product);
+\draw[ref] (order) -- node[left,font=\scriptsize]{OrderId} (reservation);
+\end{tikzpicture}%
+}

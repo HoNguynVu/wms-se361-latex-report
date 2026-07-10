@@ -1,0 +1,10 @@
+\chapter*{TÓM TẮT}
+\addcontentsline{toc}{chapter}{TÓM TẮT}
+
+Báo cáo trình bày quá trình khảo sát mã nguồn, phân tích yêu cầu, thiết kế và đánh giá hệ thống \projectname{} theo kiến trúc microservices. Backend được xây dựng trên .NET 8 và chia thành ApiGateway, IdentityService, CatalogService, WarehouseService, OrderService cùng SharedLibrary. Hệ thống sử dụng YARP cho cổng HTTP, RabbitMQ/MassTransit cho message bất đồng bộ, Redis cho cache, Seq cho log tập trung và mô hình database-per-service với SQL Server, PostgreSQL, MongoDB.
+
+Trọng tâm kỹ thuật là workflow đặt hàng phân tán. OrderService commit đơn hàng và phát OrderSubmittedEvent; MassTransit Saga yêu cầu WarehouseService giữ tồn kho; WarehouseService quản lý Quantity, ReservedQuantity và StockReservation, dùng optimistic concurrency cùng EF Outbox; ZaloPay callback phát PaymentSuccessEvent. Hai cờ IsPaid/IsStockAllocated giúp saga xử lý trường hợp thanh toán và giữ kho đến khác thứ tự. Khi hủy, ReleaseOrderStockCommand thực hiện hành động bù trừ và được thiết kế idempotent khi reservation đã được nhả.
+
+Báo cáo đặc tả chi tiết 13 use case, đối chiếu endpoint với actor/quyền hiện tại và ghi nhận các khoảng trống: Gateway thiếu route CustomerAddress/Payment, Catalog/Warehouse chưa áp dụng role policy đầy đủ, callback sandbox đang bypass MAC sai, CreateOrder tin giá từ client và duplicate allocation cần được hardening. Kết quả kiểm tra bốn test project cho thấy 33/33 unit test đạt, không có test lỗi hoặc bị bỏ qua; tuy nhiên vẫn cần integration/end-to-end test cho broker, outbox, concurrency và ordering event.
+
+\textbf{Từ khóa:} Warehouse Management System, Microservices, CQRS, Saga, Transactional Outbox, Idempotency, RabbitMQ, MassTransit, .NET 8.

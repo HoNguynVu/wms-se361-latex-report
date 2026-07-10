@@ -1,0 +1,74 @@
+\chapter{Triển khai, CI/CD và vận hành}
+
+\section{Mô hình chạy local}
+File \code{docker-compose.yaml} hiện chỉ khởi tạo bảy thành phần hạ tầng: RabbitMQ, Redis, PostgreSQL, MongoDB, hai SQL Server và Seq \cite{repo-docker-compose}. Nó chưa khai báo container cho năm ứng dụng .NET, vì vậy không nên mô tả \code{docker compose up} là khởi động toàn bộ hệ thống.
+
+\begin{enumerate}
+  \item Chuẩn bị file \code{.env} local với credential database; không commit hoặc đưa giá trị thật vào báo cáo.
+  \item Chạy \code{docker compose up -d} để khởi tạo hạ tầng.
+  \item Áp dụng migration phù hợp cho IdentityDb, WarehouseDb và OrderDb.
+  \item Chạy Identity, Catalog, Warehouse, Order bằng launch profile hoặc container image riêng.
+  \item Chạy ApiGateway sau khi các địa chỉ cluster/port đích đã sẵn sàng.
+  \item Kiểm tra Swagger từng service, sau đó kiểm tra Gateway health/UI và một workflow end-to-end.
+\end{enumerate}
+
+\section{Docker image}
+Mỗi service deployable có Dockerfile multi-stage. SDK .NET 8 dùng để restore, build và publish; ASP.NET runtime chạy artefact ở port 8080. Các image độc lập gồm api-gateway, identity-service, catalog-service, warehouse-service và order-service. Muốn chạy toàn bộ bằng Compose cần bổ sung service definition, network, environment mapping, dependency/health condition và địa chỉ cluster theo tên container thay vì \code{localhost}.
+
+\section{CI pipeline}
+Workflow \code{.github/workflows/ci.yml} chạy khi push bất kỳ branch và pull request vào master \cite{internal-ci}. Các job theo thứ tự:
+
+\begin{table}[H]
+\centering
+\caption{Các stage của CI}
+\begin{tabularx}{\textwidth}{|L{0.22\textwidth}|L{0.26\textwidth}|Y|}
+\hline
+\textbf{Job} & \textbf{Điều kiện} & \textbf{Tác vụ} \\ \hline
+build-project & Mọi trigger & Restore solution và build Release không restore lại. \\ \hline
+build-docker & Sau build & Build năm Docker image với tag CI để kiểm tra Dockerfile. \\ \hline
+test & Sau build Docker & Chạy toàn bộ test project Release và xuất kết quả console/TRX theo cấu hình. \\ \hline
+push-docker & Push branch master & Login GHCR bằng GITHUB\_TOKEN và push tag latest/commit SHA. \\ \hline
+\end{tabularx}
+\end{table}
+
+Pipeline dừng ở registry, chưa có stage deploy lên server. Deployment thật cần môi trường đích, migration strategy, rollback, secret store và kiểm tra readiness sau phát hành.
+
+\section{Health check và logging}
+ApiGateway expose \code{/health} và \code{/healthchecks-ui}; cấu hình hiện kiểm tra RabbitMQ, Redis, MongoDB, PostgreSQL và hai SQL Server. RabbitMQ Management cho biết queue/exchange/message pending; Seq tập trung structured log. Khi điều tra order, truy vấn theo CorrelationId và OrderId để nối request HTTP với consumer/saga.
+
+\section{Quản lý cấu hình và secret}
+\begin{itemize}
+  \item Connection string, JWT key, email credential, ZaloPay key và database password phải đến từ environment variable/user-secrets/secret manager.
+  \item Repo hiện có appsettings local chứa cấu hình nhạy cảm; cần rotate secret trước khi public và tách template không chứa giá trị thật.
+  \item \code{SEQ\_FIRSTRUN\_NOAUTHENTICATION=true} chỉ phù hợp local; production phải bật authentication và giới hạn network.
+  \item Không log password, access/refresh token, OTP, payment key hoặc toàn bộ callback chứa dữ liệu nhạy cảm.
+\end{itemize}
+
+\section{Runbook kiểm tra workflow Order}
+\begin{enumerate}
+  \item Xác nhận tất cả health dependency ở trạng thái Healthy.
+  \item Tạo account, verify OTP, signin và lấy JWT.
+  \item Tạo category/product; nhập đủ tồn vào Warehouse.
+  \item Tạo order qua Gateway và ghi lại OrderId/CorrelationId.
+  \item Quan sát OrderSubmitted/AllocateOrder và InventoryAllocated trên RabbitMQ/log.
+  \item Kiểm tra OrderState chuyển AllocatingStock sang AwaitingPayment.
+  \item Dùng callback sandbox/mock-payment trong môi trường test; xác minh Payment và Order Paid.
+  \item Chạy luồng hủy trên order hợp lệ; xác minh reservation được xóa và ReservedQuantity giảm.
+\end{enumerate}
+
+\section{Sự cố thường gặp}
+\begin{longtable}{|L{0.26\textwidth}|L{0.31\textwidth}|L{0.33\textwidth}|}
+\caption{Chẩn đoán vận hành cơ bản}\\
+\hline
+\textbf{Triệu chứng} & \textbf{Khả năng nguyên nhân} & \textbf{Kiểm tra/xử lý} \\ \hline
+\endfirsthead
+\hline
+\textbf{Triệu chứng} & \textbf{Khả năng nguyên nhân} & \textbf{Kiểm tra/xử lý} \\ \hline
+\endhead
+Gateway 404 & Route chưa map hoặc path sai case/prefix & Đối chiếu ReverseProxy routes; CustomerAddress/Payment hiện chưa có route. \\ \hline
+Order kẹt AllocatingStock & Consumer Warehouse/RabbitMQ lỗi hoặc event chưa dispatch & Xem queue, outbox row và log cùng CorrelationId. \\ \hline
+Order AwaitingPayment lâu & Callback chưa đến/TransactionId sai & Kiểm tra Payment row, ZaloPay callback log và route trực tiếp PaymentService. \\ \hline
+Concurrency 409 & Nhiều order tranh cùng inventory & Cho client thử lại phù hợp; kiểm tra \code{xmin} và available stock. \\ \hline
+Cache trả dữ liệu cũ & Invalidation lỗi/consumer update name chưa chạy & Xóa key có kiểm soát, kiểm tra event và bổ sung reconciliation. \\ \hline
+Health đỏ nhưng API chạy & Một dependency phụ không sẵn sàng & Mở chi tiết health check, phân biệt degraded và critical dependency. \\ \hline
+\end{longtable}

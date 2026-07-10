@@ -1,0 +1,26 @@
+\resizebox{0.94\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize]
+\node[ucactor] (customer) at (-2.8,0.5) {Khách hàng};
+\node[ucactor] (customerAddress) at (10.8,-1.4) {Khách hàng};
+\node[ucactor] (mail) at (10.8,2.4) {Dịch vụ email};
+
+\node[usecase] (signup) at (2.0,2.4) {Đăng ký tài khoản};
+\node[usecase] (verify) at (6.5,2.4) {Xác thực OTP};
+\node[usecase] (signin) at (2.0,0.5) {Đăng nhập};
+\node[usecase] (refresh) at (6.5,0.5) {Quản lý phiên đăng nhập};
+\node[usecase] (reset) at (2.0,-1.4) {Đặt lại mật khẩu};
+\node[usecase] (address) at (6.5,-1.4) {Quản lý địa chỉ nhận hàng};
+
+\node[ucboundary,fit=(signup)(verify)(signin)(refresh)(reset)(address)] (system) {};
+
+\draw[ucassoc] (customer) -- (signup);
+\draw[ucassoc] (customer) -- (signin);
+\draw[ucassoc] (customer) -- (reset);
+\draw[ucassoc] (customerAddress) -- (address);
+\draw[ucinclude] (signup) -- node[above]{\textless\textless include\textgreater\textgreater} (verify);
+\draw[ucinclude] (signin) -- node[above]{\textless\textless include\textgreater\textgreater} (refresh);
+\draw[ucinclude] (reset) -- (verify);
+\draw[ucassoc] (mail) -- (verify);
+\node[fill=white,font=\bfseries] at (system.north) {IdentityService};
+\end{tikzpicture}%
+}

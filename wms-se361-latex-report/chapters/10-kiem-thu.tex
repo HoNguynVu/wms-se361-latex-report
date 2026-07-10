@@ -1,0 +1,79 @@
+\chapter{Kiểm thử và đánh giá}
+
+\section{Chiến lược kiểm thử}
+Repository tổ chức bốn project xUnit tương ứng Identity, Catalog, Warehouse và Order. Unit test cô lập dependency ngoài bằng Moq, do đó không cần SQL Server, PostgreSQL, MongoDB, Redis, RabbitMQ, SMTP hoặc ZaloPay thật. Cách này cho phản hồi nhanh và kiểm tra nhánh nghiệp vụ của service/handler/consumer; nó chưa thay thế integration test cho transaction, broker và concurrency.
+
+\section{Kết quả chạy test}
+Ngày 10/07/2026, lệnh sau được chạy trên các assembly Debug đã build sẵn để không thay đổi mã nguồn WMS:
+
+\begin{lstlisting}[caption={Lệnh kiểm tra toàn bộ unit test}]
+dotnet test WarehouseManagementSystem.sln \
+  --no-build --no-restore --configuration Debug
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả unit test theo service}
+\begin{tabularx}{\textwidth}{|L{0.31\textwidth}|r|r|r|Y|}
+\hline
+\textbf{Test project} & \textbf{Đạt} & \textbf{Lỗi} & \textbf{Bỏ qua} & \textbf{Phạm vi chính} \\ \hline
+IdentityService.Tests & 7 & 0 & 0 & Signup/OTP và quy tắc địa chỉ mặc định. \\ \hline
+CatalogService.Tests & 8 & 0 & 0 & Cache, category/product CRUD và update event. \\ \hline
+WarehouseService.Tests & 9 & 0 & 0 & Warehouse handler, allocation/release và consumer mapping. \\ \hline
+OrderService.Tests & 9 & 0 & 0 & Create/cancel/query order, callback và PaymentService. \\ \hline
+\textbf{Tổng} & \textbf{33} & \textbf{0} & \textbf{0} & Tất cả test hiện có đều đạt. \\ \hline
+\end{tabularx}
+\end{table}
+
+\section{Các nhóm test đã có}
+\begin{longtable}{|L{0.16\textwidth}|L{0.30\textwidth}|L{0.44\textwidth}|}
+\caption{Đối chiếu nhóm test với hành vi được xác minh}\\
+\hline
+\textbf{Nhóm} & \textbf{Ví dụ test} & \textbf{Hành vi được kiểm tra} \\ \hline
+\endfirsthead
+\hline
+\textbf{Nhóm} & \textbf{Ví dụ test} & \textbf{Hành vi được kiểm tra} \\ \hline
+\endhead
+Identity & Signup thiếu FullName/trùng email/hợp lệ & Validation, conflict, tạo account và OTP. \\ \hline
+Address & Tạo địa chỉ đầu tiên, set default, xóa default & Ownership đầu vào, duy nhất default và promote địa chỉ còn lại. \\ \hline
+Category & Cache hit/missing/create/update name & Cache-Aside, not found, invalidation và cập nhật CategoryName ở product. \\ \hline
+Product & Cache hit, category thiếu, đổi tên, delete thiếu & Validation liên kết, UpdateProductEvent và not found. \\ \hline
+Warehouse & Create/delete/update/get cache & Handler, exception, cache invalidation và cache hit. \\ \hline
+Allocation & Đủ hàng, thiếu hàng, release & ReservedQuantity/reservation, event success/fail và hoàn trả tồn. \\ \hline
+Consumer & Allocate/Release consumer mapping & Integration command được map đúng sang MediatR command. \\ \hline
+Order & Items rỗng, create hợp lệ, cancel sai owner/hợp lệ, get thiếu & Validation, publish event, ownership và not found. \\ \hline
+Payment & Payment thiếu, callback thành công, ZaloPay success/fail & Idempotent lookup, cập nhật/payment event và adapter behavior. \\ \hline
+\end{longtable}
+
+\section{Test case end-to-end cần bổ sung}
+\begin{longtable}{|L{0.12\textwidth}|L{0.24\textwidth}|L{0.35\textwidth}|L{0.17\textwidth}|}
+\caption{Backlog kiểm thử tích hợp và end-to-end ưu tiên}\\
+\hline
+\textbf{Mã} & \textbf{Mục tiêu} & \textbf{Thiết lập và kết quả mong đợi} & \textbf{Mức ưu tiên} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã} & \textbf{Mục tiêu} & \textbf{Thiết lập và kết quả mong đợi} & \textbf{Mức ưu tiên} \\ \hline
+\endhead
+IT-01 & Outbox atomicity & Làm handler lỗi trước commit; business row và InventoryAllocatedEvent đều không được phát. & Cao \\ \hline
+IT-02 & Duplicate AllocateOrder & Gửi cùng MessageId/OrderId hai lần; ReservedQuantity và reservation chỉ tăng một lần. & Cao \\ \hline
+IT-03 & Concurrent last stock & Hai order tranh lượng tồn cuối; tối đa một allocation thành công, không âm available stock. & Cao \\ \hline
+IT-04 & Payment trước allocation & PaymentSuccess đến trước InventoryAllocated; saga giữ IsPaid rồi hoàn tất khi allocation đến. & Cao \\ \hline
+IT-05 & Hủy sau allocation & OrderCancelled tạo release đúng tất cả kho và Order chuyển Cancelled. & Cao \\ \hline
+IT-06 & Callback lặp & Cùng callback gửi nhiều lần; payment/event không bị nhân đôi. & Cao \\ \hline
+IT-07 & Gateway routing & Mọi endpoint public truy cập được qua Gateway; phát hiện hai route đang thiếu. & Trung bình \\ \hline
+IT-08 & Auth/RBAC & User thường không gọi được Catalog/Warehouse write, GetAll/update status admin-only. & Cao \\ \hline
+IT-09 & Cache consistency & Ghi product/category/warehouse rồi đọc lại không nhận dữ liệu stale. & Trung bình \\ \hline
+IT-10 & Payment security & MAC sai bị từ chối ở cấu hình production; callback replay không thay đổi dữ liệu. & Cao \\ \hline
+\end{longtable}
+
+\section{Tiêu chí chấp nhận}
+\begin{itemize}
+  \item Unit test hiện có đạt 100\% về số test chạy: 33/33, không có test bị skip.
+  \item Không dùng kết quả unit test để khẳng định RabbitMQ/outbox/concurrency thật đã đúng; cần IT-01 đến IT-06.
+  \item Order workflow không làm \(ReservedQuantity>Quantity\), release lặp không làm âm reservation và callback lặp không publish lại kết quả.
+  \item API trả status/ApiResponse nhất quán; endpoint nhạy cảm có JWT, ownership và role policy.
+  \item Log của một order truy vết được qua CorrelationId/OrderId từ Gateway đến consumer/saga.
+\end{itemize}
+
+\section{Nhận xét chất lượng hiện tại}
+Bộ test hiện có bao phủ tốt các nhánh service/handler quan trọng và chạy nhanh, nhưng chưa đo coverage trong lần kiểm tra này và chưa có test container cho nhiều database/broker. Rủi ro lớn nhất còn lại nằm ở duplicate delivery của allocation, ordering event, outbox thực tế, route Gateway thiếu và phân quyền controller. Đây là các trường hợp ưu tiên trước khi đưa hệ thống ra môi trường dùng thật.

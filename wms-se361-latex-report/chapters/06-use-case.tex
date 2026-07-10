@@ -1,0 +1,390 @@
+\chapter{Phân tích và đặc tả Use Case}
+\label{chap:use-case}
+
+\section{Phạm vi và tác nhân}
+Use case được xây dựng từ controller, DTO, command/query handler, consumer và integration event đang có trong mã nguồn. Vì hệ thống chưa có frontend, ``màn hình'' trong các luồng dưới đây được hiểu là client gọi REST API qua ApiGateway hoặc Swagger. Các tác nhân chính gồm:
+
+\begin{itemize}
+  \item \textbf{Khách hàng}: đăng ký, đăng nhập, quản lý địa chỉ, tạo/xem/thanh toán/hủy đơn hàng.
+  \item \textbf{Quản trị viên}: quản lý danh mục, sản phẩm và theo dõi vận hành. Đây là vai trò nghiệp vụ dự kiến; phân quyền theo role chưa được áp dụng đầy đủ trong controller Catalog.
+  \item \textbf{Nhân viên kho}: quản lý kho, nhập, xuất và chuyển tồn kho. Đây là vai trò nghiệp vụ dự kiến; WarehouseController hiện chưa gắn policy phân quyền.
+  \item \textbf{ZaloPay}: tạo liên kết thanh toán và gửi callback kết quả về OrderService.
+  \item \textbf{Các microservice}: OrderService, WarehouseService và CatalogService trao đổi command/event qua RabbitMQ; Email Service gửi OTP.
+  \item \textbf{Dev/Admin vận hành}: theo dõi health check, RabbitMQ Management và Seq.
+\end{itemize}
+
+\section{Sơ đồ Use Case tổng quát}
+\begin{figure}[H]
+\centering
+\input{figures/use-case-overview}
+\caption{Use case tổng quát của hệ thống}
+\label{fig:use-case-overview}
+\end{figure}
+
+Sơ đồ \ref{fig:use-case-overview} được trình bày hoàn toàn bằng nét đen, nền trắng để bảo đảm hiển thị rõ khi in đơn sắc. Các đường liên kết chỉ biểu diễn tương tác nghiệp vụ; chúng không khẳng định rằng phân quyền role đã được cài đặt đầy đủ.
+
+\section{Sơ đồ Use Case theo phân hệ}
+\subsection{IdentityService}
+\begin{figure}[H]
+\centering
+\input{figures/use-case-identity}
+\caption{Use case của phân hệ định danh và hồ sơ khách hàng}
+\label{fig:uc-identity}
+\end{figure}
+
+\subsection{CatalogService và WarehouseService}
+\begin{figure}[H]
+\centering
+\input{figures/use-case-warehouse}
+\caption{Use case của phân hệ danh mục và kho}
+\label{fig:uc-warehouse}
+\end{figure}
+
+\subsection{OrderService}
+\begin{figure}[H]
+\centering
+\input{figures/use-case-order}
+\caption{Use case của phân hệ đơn hàng và thanh toán}
+\label{fig:uc-order}
+\end{figure}
+
+\section{Danh sách Use Case}
+\begin{longtable}{|L{0.12\textwidth}|L{0.24\textwidth}|L{0.17\textwidth}|L{0.35\textwidth}|}
+\caption{Danh sách use case chính}\\
+\hline
+\textbf{Mã UC} & \textbf{Tên use case} & \textbf{Actor chính} & \textbf{Kết quả nghiệp vụ} \\ \hline
+\endfirsthead
+\hline
+\textbf{Mã UC} & \textbf{Tên use case} & \textbf{Actor chính} & \textbf{Kết quả nghiệp vụ} \\ \hline
+\endhead
+UC-01 & Đăng ký và xác thực tài khoản & Khách hàng & Tài khoản được tạo, OTP được xác thực và trạng thái tài khoản được kích hoạt. \\ \hline
+UC-02 & Đăng nhập và quản lý phiên & Khách hàng & Cấp access token, refresh token; cho phép đăng xuất hoặc đặt lại mật khẩu. \\ \hline
+UC-03 & Quản lý địa chỉ & Khách hàng & Tạo, sửa, xóa, truy vấn và chọn địa chỉ mặc định. \\ \hline
+UC-04 & Quản lý danh mục & Quản trị viên & CRUD category và đồng bộ tên danh mục ở product liên quan. \\ \hline
+UC-05 & Quản lý sản phẩm & Quản trị viên & CRUD product, vô hiệu cache và phát event khi đổi tên. \\ \hline
+UC-06 & Quản lý kho & Nhân viên kho & CRUD warehouse và truy vấn kho/tồn kho. \\ \hline
+UC-07 & Nhập kho & Nhân viên kho & Tạo hoặc tăng inventory sau khi kiểm tra sản phẩm và sức chứa. \\ \hline
+UC-08 & Xuất kho trực tiếp & Nhân viên kho & Giảm tồn khả dụng nhưng không dùng phần đang được giữ. \\ \hline
+UC-09 & Chuyển kho & Nhân viên kho & Giảm tồn kho nguồn và tăng/tạo tồn kho đích trong cùng nghiệp vụ. \\ \hline
+UC-10 & Tạo đơn hàng & Khách hàng & Tạo order/items, khởi động saga và yêu cầu giữ tồn kho. \\ \hline
+UC-11 & Thanh toán đơn hàng & Khách hàng, ZaloPay & Tạo/thử lại payment link, xử lý callback và phát PaymentSuccessEvent. \\ \hline
+UC-12 & Hủy đơn hàng & Khách hàng & Phát sự kiện hủy, nhả reservation nếu có và cập nhật Cancelled. \\ \hline
+UC-13 & Theo dõi health và log & Dev/Admin & Quan sát trạng thái hạ tầng, queue và log có correlation ID. \\ \hline
+\end{longtable}
+
+\section{Đặc tả chi tiết}
+
+\subsection{UC-01 -- Đăng ký và xác thực tài khoản}
+\begin{ucspec}{Đặc tả UC-01 -- Đăng ký và xác thực tài khoản}
+Mã use case & UC-01 \\ \hline
+Tên use case & Đăng ký và xác thực tài khoản \\ \hline
+Tác nhân chính & Khách hàng \\ \hline
+Tác nhân phụ & IdentityService, dịch vụ email \\ \hline
+Mục tiêu & Tạo tài khoản bằng thông tin cá nhân, gửi OTP và kích hoạt tài khoản sau khi email được xác minh. \\ \hline
+Tiền điều kiện & Email chưa tồn tại; client cung cấp username, họ tên, email, mật khẩu và số điện thoại hợp lệ. \\ \hline
+Kích hoạt & Client gửi \code{POST /api/Auth/signup}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item AuthController chuyển request cho AuthService.
+  \item AuthService kiểm tra email chưa được sử dụng và kiểm tra dữ liệu bắt buộc.
+  \item Hệ thống băm mật khẩu, tạo account ở trạng thái chưa xác thực và sinh OTP có thời hạn.
+  \item Account và OTP được lưu trong transaction của IdentityDb.
+  \item EmailService gửi mã OTP đến địa chỉ đã đăng ký.
+  \item Khách hàng gửi \code{POST /api/Auth/verify-otp} với accountId và OTP.
+  \item Hệ thống kiểm tra purpose, hiệu lực và thời hạn OTP; sau đó vô hiệu OTP và kích hoạt account.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Email đã tồn tại thì trả lỗi conflict; OTP hết hạn hoặc sai thì từ chối xác thực; khách hàng có thể gọi \code{/resend-otp} để nhận mã mới. \\ \hline
+Hậu điều kiện & Account tồn tại trong IdentityDb; khi OTP hợp lệ, trạng thái account là Active và OTP cũ không còn hiệu lực. \\ \hline
+Dữ liệu vào/ra & Vào: username, fullName, email, password, phone, OTP. Ra: \code{ApiResponse}, accountId và trạng thái xác thực. \\ \hline
+Ngoại lệ & Lỗi gửi email, lỗi transaction, email trùng, account không tồn tại, OTP sai/hết hạn/đã dùng. \\ \hline
+\end{ucspec}
+
+\subsection{UC-02 -- Đăng nhập và quản lý phiên}
+\begin{ucspec}{Đặc tả UC-02 -- Đăng nhập và quản lý phiên}
+Mã use case & UC-02 \\ \hline
+Tên use case & Đăng nhập và quản lý phiên \\ \hline
+Tác nhân chính & Khách hàng \\ \hline
+Mục tiêu & Xác thực email/mật khẩu, cấp JWT và refresh token; hỗ trợ đăng xuất và đặt lại mật khẩu bằng OTP. \\ \hline
+Tiền điều kiện & Account tồn tại và có thể đăng nhập; với reset password, email phải thuộc account hợp lệ. \\ \hline
+Kích hoạt & Client gửi \code{POST /api/Auth/signin}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item AuthService tìm account theo email.
+  \item BCrypt kiểm tra mật khẩu đã băm.
+  \item Hệ thống sinh refresh token, lưu token cùng thời hạn vào IdentityDb.
+  \item JwtGenerator sinh access token chứa claim \code{accountId}.
+  \item Client nhận accountId, access token và refresh token để gọi API có \code{[Authorize]}.
+  \item Khi đăng xuất, client gửi refresh token tới \code{/signout}; hệ thống revoke token tương ứng.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Nếu quên mật khẩu, client gọi \code{/reset-password-request}, xác thực OTP reset rồi gọi \code{/reset-password}. \\ \hline
+Hậu điều kiện & Phiên hợp lệ có JWT/refresh token; phiên đăng xuất có refresh token bị vô hiệu; mật khẩu mới được băm trước khi lưu. \\ \hline
+Dữ liệu vào/ra & Vào: email/password hoặc refresh token. Ra: \code{SignInResponse} và trạng thái nghiệp vụ. \\ \hline
+Ngoại lệ & Sai thông tin đăng nhập, tài khoản không hợp lệ, token không tồn tại/đã hết hạn, OTP reset sai hoặc lỗi database. \\ \hline
+Quy tắc bảo mật & Không ghi mật khẩu, JWT secret, email credential hoặc refresh token thật vào log và báo cáo. \\ \hline
+\end{ucspec}
+
+\subsection{UC-03 -- Quản lý địa chỉ khách hàng}
+\begin{ucspec}{Đặc tả UC-03 -- Quản lý địa chỉ khách hàng}
+Mã use case & UC-03 \\ \hline
+Tên use case & Quản lý địa chỉ nhận hàng \\ \hline
+Tác nhân chính & Khách hàng \\ \hline
+Mục tiêu & Quản lý các địa chỉ thuộc tài khoản và bảo đảm có tối đa một địa chỉ mặc định. \\ \hline
+Tiền điều kiện & Có JWT hợp lệ chứa claim \code{accountId}. \\ \hline
+Kích hoạt & Client gọi nhóm endpoint \code{/api/customer-addresses}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item Controller lấy accountId từ JWT, không nhận accountId tùy ý từ request body.
+  \item Khách hàng tạo địa chỉ gồm người nhận, số điện thoại, tỉnh, quận/huyện, phường/xã và địa chỉ đường.
+  \item Nếu đây là địa chỉ đầu tiên, service đặt địa chỉ làm mặc định.
+  \item Khách hàng có thể xem danh sách/chi tiết, cập nhật hoặc gọi \code{PUT /\{id\}/default}.
+  \item Khi đổi mặc định, hệ thống bỏ cờ mặc định cũ trước khi bật địa chỉ mới.
+  \item Khi xóa địa chỉ mặc định, service chọn địa chỉ còn lại mới nhất làm mặc định nếu có.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Nếu id không thuộc account hiện tại, hệ thống từ chối để tránh truy cập chéo tài khoản. \\ \hline
+Hậu điều kiện & Dữ liệu CustomerAddress nhất quán với account; tối đa một địa chỉ mặc định. \\ \hline
+API liên quan & \code{GET/POST /api/customer-addresses}; \code{GET/PUT/DELETE /\{id\}}; \code{PUT /\{id\}/default}. \\ \hline
+Ngoại lệ & JWT thiếu accountId, địa chỉ không tồn tại, dữ liệu người nhận thiếu hoặc lỗi lưu IdentityDb. \\ \hline
+\end{ucspec}
+
+\subsection{UC-04 -- Quản lý danh mục}
+\begin{ucspec}{Đặc tả UC-04 -- Quản lý danh mục}
+Mã use case & UC-04 \\ \hline
+Tên use case & Quản lý danh mục sản phẩm \\ \hline
+Tác nhân chính & Quản trị viên \\ \hline
+Mục tiêu & Tạo, xem, cập nhật và xóa category trong MongoDB; giữ dữ liệu category trên product nhất quán. \\ \hline
+Tiền điều kiện & MongoDB khả dụng; theo thiết kế, actor có quyền quản trị. \\ \hline
+Kích hoạt & Client gọi nhóm endpoint \code{/api/Category}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item CategoryController nhận DTO và gọi CategoryService.
+  \item Service kiểm tra name, description và category liên quan.
+  \item Repository đọc/ghi collection Categories trong MongoDB.
+  \item Với truy vấn, service ưu tiên Redis theo Cache-Aside; khi ghi, cache danh sách/chi tiết bị vô hiệu.
+  \item Khi tên category đổi, service cập nhật CategoryName của các product liên quan.
+  \item Trả \code{ApiResponse} thống nhất cho client.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Cache hit thì trả DTO từ Redis; id không tồn tại thì trả 404; xóa category có liên kết cần tuân theo logic service hiện hành. \\ \hline
+Hậu điều kiện & Category và các snapshot CategoryName liên quan được cập nhật; cache không giữ dữ liệu cũ. \\ \hline
+API liên quan & \code{GET/POST /api/Category}; \code{GET/PUT/DELETE /api/Category/\{id\}}. \\ \hline
+Khoảng trống hiện tại & Controller chưa gắn \code{[Authorize]} hoặc role Admin; đây là phân quyền cần bổ sung trước khi triển khai thật. \\ \hline
+\end{ucspec}
+
+\subsection{UC-05 -- Quản lý sản phẩm}
+\begin{ucspec}{Đặc tả UC-05 -- Quản lý sản phẩm}
+Mã use case & UC-05 \\ \hline
+Tên use case & Quản lý sản phẩm \\ \hline
+Tác nhân chính & Quản trị viên \\ \hline
+Tác nhân phụ & CatalogService, WarehouseService, RabbitMQ, Redis \\ \hline
+Mục tiêu & CRUD product; lưu category snapshot; đồng bộ tên sản phẩm sang inventory khi tên thay đổi. \\ \hline
+Tiền điều kiện & Category được tham chiếu phải tồn tại; name/description/categoryId hợp lệ và price lớn hơn 0. \\ \hline
+Kích hoạt & Client gọi nhóm endpoint \code{/api/Product}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item ProductController chuyển DTO cho ProductService.
+  \item Service kiểm tra category, map DTO thành Product và lưu MongoDB.
+  \item Cache \code{all\_products} và \code{product\_\{id\}} được vô hiệu sau thao tác ghi.
+  \item Khi cập nhật làm thay đổi ProductName, CatalogService publish \code{UpdateProductEvent}.
+  \item WarehouseService nhận event và cập nhật ProductName tại các inventory có cùng ProductId.
+  \item Client nhận product DTO hoặc response lỗi chuẩn hóa.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Truy vấn có cache hit trả ngay từ Redis; category không tồn tại hoặc product id sai thì trả lỗi. \\ \hline
+Hậu điều kiện & Product trong MongoDB và snapshot tên tại WarehouseDb hội tụ theo event; cache cũ bị loại bỏ. \\ \hline
+Dữ liệu vào/ra & Name, description, price, categoryId, imageUrl, specifications; đầu ra ProductDTO/ApiResponse. \\ \hline
+Khoảng trống hiện tại & ProductController chưa bắt buộc JWT/role; việc đồng bộ qua event là eventual consistency, không tức thời. \\ \hline
+\end{ucspec}
+
+\subsection{UC-06 -- Quản lý kho}
+\begin{ucspec}{Đặc tả UC-06 -- Quản lý kho}
+Mã use case & UC-06 \\ \hline
+Tên use case & Quản lý kho \\ \hline
+Tác nhân chính & Nhân viên kho \\ \hline
+Mục tiêu & CRUD warehouse và truy vấn chi tiết tồn kho/reservation theo ranh giới WarehouseService. \\ \hline
+Tiền điều kiện & PostgreSQL và WarehouseService khả dụng; tên kho tối thiểu 3 ký tự, địa chỉ không rỗng, capacity lớn hơn 0. \\ \hline
+Kích hoạt & Client gọi \code{/api/Warehouse}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item Controller tạo command/query tương ứng và gửi qua MediatR.
+  \item ValidationBehavior kiểm tra dữ liệu đầu vào; LoggingBehavior ghi ngữ cảnh xử lý.
+  \item Handler thao tác qua IWarehouseUow và repository.
+  \item PostgreSQL lưu Warehouse cùng audit fields; Redis cache danh sách/chi tiết được cập nhật hoặc vô hiệu.
+  \item Query map entity/inventory thành WarehouseDTO và trả response.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Cache hit trả dữ liệu không cần query PostgreSQL; kho không tồn tại hoặc không thể xóa do ràng buộc thì trả lỗi. \\ \hline
+Hậu điều kiện & WarehouseDb phản ánh thay đổi và cache liên quan không còn stale. \\ \hline
+API liên quan & \code{GET/POST /api/Warehouse}; \code{GET/PUT/DELETE /api/Warehouse/\{id\}}. \\ \hline
+Khoảng trống hiện tại & WarehouseController có cấu hình JWT ở service nhưng chưa gắn \code{[Authorize]} hoặc policy cho từng action. \\ \hline
+\end{ucspec}
+
+\subsection{UC-07 -- Nhập kho}
+\begin{ucspec}{Đặc tả UC-07 -- Nhập kho}
+Mã use case & UC-07 \\ \hline
+Tên use case & Nhập kho \\ \hline
+Tác nhân chính & Nhân viên kho \\ \hline
+Tác nhân phụ & CatalogService, Redis, PostgreSQL \\ \hline
+Mục tiêu & Tạo inventory mới hoặc tăng Quantity cho sản phẩm đã có trong kho. \\ \hline
+Tiền điều kiện & Warehouse và Product tồn tại; quantity lớn hơn 0; sức chứa của kho còn đủ. \\ \hline
+Kích hoạt & \code{POST /api/Warehouse/\{warehouseId\}/inventory}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item Controller gán warehouseId từ route vào AddInventoryCommand.
+  \item Validator kiểm tra productId và quantity.
+  \item Handler tải kho và inventory hiện có, kiểm tra capacity.
+  \item CatalogClient gọi Product API để xác minh sản phẩm và lấy ProductName.
+  \item Nếu inventory đã có, tăng Quantity; nếu chưa có, tạo Inventory mới.
+  \item Lưu PostgreSQL, dispatch domain event và vô hiệu cache warehouse.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Product không tồn tại, kho không tồn tại hoặc vượt capacity thì không thay đổi tồn kho. \\ \hline
+Hậu điều kiện & Quantity tăng đúng số lượng; ReservedQuantity không bị thay đổi. \\ \hline
+Dữ liệu vào/ra & warehouseId, productId, quantity; đầu ra \code{ApiResponse<bool>}. \\ \hline
+Ngoại lệ & CatalogService không phản hồi, lỗi DB, dữ liệu không hợp lệ hoặc vi phạm capacity. \\ \hline
+\end{ucspec}
+
+\subsection{UC-08 -- Xuất kho trực tiếp}
+\begin{ucspec}{Đặc tả UC-08 -- Xuất kho trực tiếp}
+Mã use case & UC-08 \\ \hline
+Tên use case & Xuất kho trực tiếp \\ \hline
+Tác nhân chính & Nhân viên kho \\ \hline
+Mục tiêu & Giảm Quantity cho nghiệp vụ xuất không gắn với order mà không lấy vào phần hàng đang reserved. \\ \hline
+Tiền điều kiện & Warehouse/inventory tồn tại; quantity xuất lớn hơn 0; \(Quantity-ReservedQuantity\) đủ đáp ứng. \\ \hline
+Kích hoạt & \code{POST /api/Warehouse/\{warehouseId\}/stock-out}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item Controller tạo DirectStockOutCommand với warehouseId từ route.
+  \item Validator kiểm tra productId và quantity.
+  \item Handler tải inventory và tính AvailableStock.
+  \item Nếu đủ, giảm Quantity đúng số lượng xuất và lưu lý do nghiệp vụ.
+  \item Lưu transaction và vô hiệu cache kho.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Nếu available stock thiếu, handler trả lỗi và không dùng phần ReservedQuantity. \\ \hline
+Hậu điều kiện & Quantity giảm; ReservedQuantity giữ nguyên; invariant \(Quantity \ge ReservedQuantity\) được duy trì. \\ \hline
+Ngoại lệ & Kho/sản phẩm không tồn tại, số lượng không hợp lệ, concurrency conflict hoặc lỗi lưu DB. \\ \hline
+Phân biệt nghiệp vụ & \code{confirm-out} dùng để chốt xuất phần đã giữ cho order; \code{stock-out} là xuất trực tiếp ngoài order. \\ \hline
+\end{ucspec}
+
+\subsection{UC-09 -- Chuyển kho}
+\begin{ucspec}{Đặc tả UC-09 -- Chuyển kho}
+Mã use case & UC-09 \\ \hline
+Tên use case & Chuyển tồn kho giữa hai kho \\ \hline
+Tác nhân chính & Nhân viên kho \\ \hline
+Mục tiêu & Di chuyển một lượng sản phẩm khả dụng từ kho nguồn sang kho đích. \\ \hline
+Tiền điều kiện & Hai kho tồn tại và khác nhau; kho nguồn đủ available stock; kho đích đủ capacity; quantity lớn hơn 0. \\ \hline
+Kích hoạt & \code{POST /api/Warehouse/\{warehouseId\}/transfer}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item Controller dùng warehouseId trên route làm FromWarehouseId và nhận ToWarehouseId trong body.
+  \item Handler tải kho nguồn, kho đích và inventory sản phẩm.
+  \item Kiểm tra \(Quantity-ReservedQuantity\) của kho nguồn và capacity kho đích.
+  \item Giảm Quantity tại nguồn.
+  \item Tăng inventory đích hoặc tạo inventory mới với cùng ProductId/ProductName.
+  \item Lưu các thay đổi và vô hiệu cache của cả hai kho.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Không đủ tồn khả dụng, trùng kho nguồn/đích hoặc thiếu capacity thì rollback/không ghi thay đổi. \\ \hline
+Hậu điều kiện & Tổng Quantity toàn hệ thống không đổi; phân bố tồn kho giữa hai kho thay đổi; reservation tại nguồn không bị lấy đi. \\ \hline
+Ngoại lệ & Concurrency conflict, kho hoặc inventory không tồn tại, dữ liệu đầu vào sai, lỗi database. \\ \hline
+\end{ucspec}
+
+\subsection{UC-10 -- Tạo đơn hàng}
+\begin{ucspec}{Đặc tả UC-10 -- Tạo đơn hàng}
+Mã use case & UC-10 \\ \hline
+Tên use case & Tạo đơn hàng và khởi động saga \\ \hline
+Tác nhân chính & Khách hàng \\ \hline
+Tác nhân phụ & OrderService, Order Saga, WarehouseService, RabbitMQ, ZaloPay \\ \hline
+Mục tiêu & Lưu order/items, khởi động workflow giữ kho và tạo payment link nếu phương thức là ZaloPay. \\ \hline
+Tiền điều kiện & JWT có accountId; danh sách items không rỗng; thông tin nhận hàng và giá/số lượng do client gửi có cấu trúc hợp lệ. \\ \hline
+Kích hoạt & \code{POST /api/Order}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item OrderController lấy accountId từ JWT và gửi CreateOrderCommand qua MediatR.
+  \item Handler mở transaction, tạo Order trạng thái Pending và các OrderItem; TotalAmount là tổng Quantity nhân UnitPrice.
+  \item Commit OrderDb rồi publish \code{OrderSubmittedEvent} chứa OrderId, AccountId, TotalAmount và items.
+  \item Saga tạo OrderState, chuyển sang AllocatingStock và publish \code{AllocateOrderCommand}.
+  \item WarehouseService phân bổ từng sản phẩm qua một hoặc nhiều kho, tăng ReservedQuantity và tạo StockReservation.
+  \item WarehouseService publish \code{InventoryAllocatedEvent}; saga chuyển AwaitingPayment hoặc Completed logic nếu payment đến trước.
+  \item Nếu PaymentMethod là ZaloPay, PaymentService tạo payment pending và trả payment URL.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Thiếu hàng/concurrency gây \code{InventoryAllocationFailedEvent}; saga cập nhật order Failed. Payment đến trước stock thì saga đặt \code{IsPaid=true} và chờ kết quả allocation. \\ \hline
+Hậu điều kiện & Order/items tồn tại; saga có state; tồn kho được giữ hoặc order chuyển Failed; payment link có thể được trả về. \\ \hline
+Ngoại lệ & Items rỗng, lỗi OrderDb, RabbitMQ không khả dụng, thiếu hàng, concurrency conflict, ZaloPay tạo link thất bại. \\ \hline
+Rủi ro hiện tại & Handler tin ProductName và UnitPrice từ client; production nên lấy snapshot giá/tên từ CatalogService hoặc signed cart để chống sửa giá. \\ \hline
+\end{ucspec}
+
+\subsection{UC-11 -- Thanh toán đơn hàng}
+\begin{ucspec}{Đặc tả UC-11 -- Thanh toán đơn hàng}
+Mã use case & UC-11 \\ \hline
+Tên use case & Thanh toán, callback và thử lại payment \\ \hline
+Tác nhân chính & Khách hàng \\ \hline
+Tác nhân phụ & ZaloPay, OrderService, Order Saga \\ \hline
+Mục tiêu & Tạo payment link, xử lý callback theo TransactionId và thông báo PaymentSuccess cho saga. \\ \hline
+Tiền điều kiện & Order tồn tại; PaymentMethod là ZaloPay; với retry, order thuộc account và đang Pending/AwaitingPayment. \\ \hline
+Kích hoạt & Tạo order ZaloPay, gọi \code{POST /api/Order/\{id\}/retry-payment}, hoặc ZaloPay gọi \code{POST /api/Payment/callback}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item PaymentService gửi yêu cầu tạo giao dịch sandbox và lưu Payment trạng thái Pending.
+  \item Client mở payment URL và hoàn tất giao dịch.
+  \item ZaloPay gửi callback gồm data và MAC.
+  \item Handler tính HMAC, parse \code{app\_trans\_id} và tìm Payment.
+  \item Nếu Payment chưa xử lý, handler cập nhật Payment Completed và Order Paid trong transaction.
+  \item Sau commit, handler publish \code{PaymentSuccessEvent}.
+  \item Saga đặt IsPaid; nếu stock đã được giữ thì chuyển Completed logic và cập nhật trạng thái order Paid.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Callback lặp trên payment Completed trả success theo nguyên tắc idempotent. Nếu order đã Failed/Cancelled, payment được đánh dấu \code{RefundNeeded}. \\ \hline
+Hậu điều kiện & Payment/Order phản ánh kết quả; saga nhận event thanh toán thành công hoặc payment được đánh dấu cần hoàn tiền. \\ \hline
+Ngoại lệ & Payment không tồn tại, callback không parse được, ZaloPay lỗi, transaction lỗi hoặc trạng thái order không cho retry. \\ \hline
+Rủi ro hiện tại & Code đang ghi cảnh báo nhưng bỏ qua MAC sai ở sandbox; bắt buộc bật kiểm tra MAC nghiêm ngặt ở production. Endpoint mock-payment chỉ phục vụ kiểm thử. \\ \hline
+\end{ucspec}
+
+\subsection{UC-12 -- Hủy đơn hàng}
+\begin{ucspec}{Đặc tả UC-12 -- Hủy đơn hàng}
+Mã use case & UC-12 \\ \hline
+Tên use case & Hủy đơn hàng và bù trừ tồn kho \\ \hline
+Tác nhân chính & Khách hàng \\ \hline
+Tác nhân phụ & Order Saga, WarehouseService, RabbitMQ \\ \hline
+Mục tiêu & Hủy order thuộc tài khoản hiện tại và nhả mọi StockReservation đã tạo. \\ \hline
+Tiền điều kiện & Order tồn tại, thuộc account trong JWT và chưa Completed/Cancelled/Failed. \\ \hline
+Kích hoạt & \code{POST /api/Order/\{id\}/cancel}. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item Controller lấy accountId từ JWT và gửi CancelOrderCommand.
+  \item Handler kiểm tra ownership và trạng thái hiện tại.
+  \item Handler publish \code{OrderCancelledEvent} để saga thực hiện compensation.
+  \item Nếu saga đã ghi nhận stock allocated, saga publish \code{ReleaseOrderStockCommand}.
+  \item WarehouseService tìm toàn bộ reservation theo OrderId, giảm ReservedQuantity đúng kho/sản phẩm và xóa reservation.
+  \item Saga gửi command cập nhật trạng thái Cancelled; consumer ghi thay đổi vào OrderDb.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Hủy trước khi allocation hoàn tất không cần release; release lặp khi không còn reservation vẫn trả success để bảo đảm idempotent. \\ \hline
+Hậu điều kiện & Order có trạng thái Cancelled; reservation bị xóa và tồn khả dụng được hoàn lại nếu trước đó đã giữ. \\ \hline
+Ngoại lệ & Sai ownership, trạng thái không cho hủy, saga chưa tồn tại, lỗi RabbitMQ hoặc lỗi cập nhật WarehouseDb/OrderDb. \\ \hline
+Quy tắc & Không giảm Quantity khi nhả giữ; chỉ giảm ReservedQuantity. \\ \hline
+\end{ucspec}
+
+\subsection{UC-13 -- Theo dõi health và log}
+\begin{ucspec}{Đặc tả UC-13 -- Theo dõi health và log}
+Mã use case & UC-13 \\ \hline
+Tên use case & Theo dõi health, queue và log phân tán \\ \hline
+Tác nhân chính & Dev/Admin vận hành \\ \hline
+Tác nhân phụ & ApiGateway, HealthChecks UI, RabbitMQ Management, Seq \\ \hline
+Mục tiêu & Phát hiện thành phần lỗi và lần theo một request/message xuyên suốt các service. \\ \hline
+Tiền điều kiện & Các container hạ tầng đã chạy; endpoint quản trị chỉ được mở trong môi trường phù hợp. \\ \hline
+Kích hoạt & Truy cập \code{/health}, \code{/healthchecks-ui}, RabbitMQ UI hoặc Seq UI. \\ \hline
+Luồng chính & \begin{ucsteps}
+  \item ApiGateway thực hiện health check đến RabbitMQ, Redis, MongoDB, PostgreSQL và hai SQL Server.
+  \item HealthChecks UI hiển thị trạng thái tổng hợp theo chu kỳ.
+  \item Người vận hành xem queue/exchange và số message pending/retry tại RabbitMQ UI.
+  \item Người vận hành tìm log trong Seq theo CorrelationId hoặc OrderId.
+  \item CorrelationIdMiddleware và filter MassTransit truyền cùng định danh qua HTTP/message bus.
+  \item Từ chuỗi log, người vận hành xác định bước lỗi: gateway, handler, consumer, saga, database hoặc payment.
+\end{ucsteps} \\ \hline
+Luồng thay thế & Nếu gateway không hoạt động, kiểm tra trực tiếp health/Swagger của từng service và trạng thái container. \\ \hline
+Hậu điều kiện & Sự cố được khoanh vùng, có log/correlation id hỗ trợ điều tra; không thay đổi dữ liệu nghiệp vụ. \\ \hline
+Ngoại lệ & Seq/RabbitMQ UI không truy cập được, log thiếu correlation id, credential quản trị sai hoặc health check timeout. \\ \hline
+Bảo mật & Không công khai UI quản trị, connection string hay credential; áp dụng authentication/network policy khi triển khai ngoài local. \\ \hline
+\end{ucspec}
+
+\section{Ma trận actor, quyền và hiện trạng cài đặt}
+\begin{longtable}{|L{0.19\textwidth}|L{0.27\textwidth}|L{0.17\textwidth}|L{0.25\textwidth}|}
+\caption{Đối chiếu actor nghiệp vụ với bảo vệ endpoint hiện tại}\\
+\hline
+\textbf{Nhóm chức năng} & \textbf{Actor dự kiến} & \textbf{Bảo vệ hiện tại} & \textbf{Khuyến nghị} \\ \hline
+\endfirsthead
+\hline
+\textbf{Nhóm chức năng} & \textbf{Actor dự kiến} & \textbf{Bảo vệ hiện tại} & \textbf{Khuyến nghị} \\ \hline
+\endhead
+\makecell[l]{Auth signup/\\signin/OTP} & Khách hàng & Public theo thiết kế & Rate limit, khóa tạm sau nhiều lần sai, audit OTP. \\ \hline
+Customer addresses & Khách hàng sở hữu dữ liệu & \code{[Authorize]}, lấy accountId từ JWT & Giữ ownership check và thêm validation số điện thoại/địa chỉ. \\ \hline
+\makecell[l]{Order\\create/\\cancel/retry} & Khách hàng sở hữu đơn & \code{[Authorize]}; cả ba thao tác kiểm tra accountId & Bổ sung ownership cho GetById/history và policy riêng cho GetAll/update status. \\ \hline
+Catalog CRUD & Quản trị viên & Chưa có \code{[Authorize]} & Thêm role/policy Admin và tách endpoint đọc public khỏi endpoint ghi. \\ \hline
+\makecell[l]{Warehouse\\CRUD/\\inventory} & Nhân viên kho & Controller chưa gắn \code{[Authorize]} & Thêm role WarehouseStaff/Admin; không public allocate/release nội bộ. \\ \hline
+Payment callback & ZaloPay & Public callback; MAC bị bypass ở sandbox & Xác minh MAC nghiêm ngặt, giới hạn nguồn và chống replay ở production. \\ \hline
+\makecell[l]{Health/\\management UI} & Dev/Admin & Phù hợp local & Bảo vệ bằng network policy/authentication khi deploy. \\ \hline
+\end{longtable}
+
+\section{Nhận xét về tính đầy đủ của Use Case}
+Mười ba use case bao phủ các endpoint và workflow chính đang có trong repository. Các command kỹ thuật dùng để giữ/nhả tồn kho, outbox dispatcher và consumer cập nhật trạng thái không được tách thành use case người dùng độc lập; chúng được mô tả như bước bao gồm hoặc hành động bù trừ của UC-10 đến UC-12. Cách phân rã này giữ sơ đồ ở mức nghiệp vụ nhưng vẫn truy vết được đến API, handler và message cụ thể.
