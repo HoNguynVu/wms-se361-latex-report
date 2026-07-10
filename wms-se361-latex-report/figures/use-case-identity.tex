@@ -1,26 +1,32 @@
-\resizebox{0.94\textwidth}{!}{%
-\begin{tikzpicture}[font=\footnotesize]
-\node[ucactor] (customer) at (-2.8,0.5) {Khách hàng};
-\node[ucactor] (customerAddress) at (10.8,-1.4) {Khách hàng};
-\node[ucactor] (mail) at (10.8,2.4) {Dịch vụ email};
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  uc/.style={usecase,text width=3.05cm,minimum height=0.86cm},
+  actor/.style={ucactor,text width=2.35cm,minimum height=0.8cm}
+]
+\node[actor] (customer) at (-2.8,0.4) {Khách hàng};
+\node[actor] (mail) at (10.8,2.8) {Dịch vụ email};
 
-\node[usecase] (signup) at (2.0,2.4) {Đăng ký tài khoản};
-\node[usecase] (verify) at (6.5,2.4) {Xác thực OTP};
-\node[usecase] (signin) at (2.0,0.5) {Đăng nhập};
-\node[usecase] (refresh) at (6.5,0.5) {Quản lý phiên đăng nhập};
-\node[usecase] (reset) at (2.0,-1.4) {Đặt lại mật khẩu};
-\node[usecase] (address) at (6.5,-1.4) {Quản lý địa chỉ nhận hàng};
+\node[uc] (signup) at (1.8,2.8) {Đăng ký tài khoản};
+\node[uc] (signin) at (1.8,1.2) {Đăng nhập};
+\node[uc] (reset) at (1.8,-0.4) {Đặt lại mật khẩu};
+\node[uc] (address) at (1.8,-2.0) {Quản lý địa chỉ nhận hàng};
+\node[uc] (verify) at (6.8,2.8) {Xác thực OTP};
+\node[uc] (refresh) at (6.8,1.2) {Quản lý phiên đăng nhập};
 
-\node[ucboundary,fit=(signup)(verify)(signin)(refresh)(reset)(address)] (system) {};
+\node[ucboundary,fit=(signup)(signin)(reset)(address)(verify)(refresh)] (system) {};
+\node[fill=white,font=\bfseries,inner xsep=4pt] at (system.north) {IdentityService};
 
-\draw[ucassoc] (customer) -- (signup);
-\draw[ucassoc] (customer) -- (signin);
-\draw[ucassoc] (customer) -- (reset);
-\draw[ucassoc] (customerAddress) -- (address);
-\draw[ucinclude] (signup) -- node[above]{\textless\textless include\textgreater\textgreater} (verify);
-\draw[ucinclude] (signin) -- node[above]{\textless\textless include\textgreater\textgreater} (refresh);
-\draw[ucinclude] (reset) -- (verify);
-\draw[ucassoc] (mail) -- (verify);
-\node[fill=white,font=\bfseries] at (system.north) {IdentityService};
+\begin{scope}[on background layer]
+\draw[ucassoc] (customer.east) -- (signup.west);
+\draw[ucassoc] (customer.east) -- (signin.west);
+\draw[ucassoc] (customer.east) -- (reset.west);
+\draw[ucassoc] (customer.east) -- (address.west);
+\draw[ucassoc] (mail.west) -- (verify.east);
+\end{scope}
+
+\draw[ucinclude] (signup.east) -- node[above,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (verify.west);
+\draw[ucinclude] (signin.east) -- node[above,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (refresh.west);
+\draw[ucinclude] (reset.east) .. controls (4.4,-0.2) and (4.8,2.2) .. node[pos=0.44,right,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (verify.south);
 \end{tikzpicture}%
 }

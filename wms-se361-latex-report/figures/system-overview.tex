@@ -1,44 +1,56 @@
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-  service/.style={draw=black,rounded corners,minimum width=2.5cm,minimum height=1.0cm,align=center,fill=white},
-  store/.style={draw=black,cylinder,shape border rotate=90,aspect=0.25,minimum width=1.7cm,minimum height=1.0cm,align=center,fill=white},
-  bus/.style={draw=black,rounded corners,minimum width=2.8cm,minimum height=1.0cm,align=center,fill=white},
-  arr/.style={-{Latex},thick,draw=black},
-  async/.style={-{Latex},thick,dashed,draw=black}
+  font=\scriptsize,
+  service/.style={draw=black,rounded corners=2pt,text width=2.7cm,minimum height=0.9cm,align=center,fill=white,inner sep=4pt},
+  store/.style={draw=black,cylinder,shape border rotate=90,aspect=0.24,text width=2.2cm,minimum height=1.0cm,align=center,fill=white,inner sep=3pt},
+  infra/.style={draw=black,rounded corners=2pt,text width=2.8cm,minimum height=0.9cm,align=center,fill=white,inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]},thick,draw=black},
+  async/.style={-{Latex[length=2mm]},thick,dashed,draw=black}
 ]
-\node[service] (client) at (0,0) {Client / UI};
-\node[service] (gateway) at (3.2,0) {ApiGateway\\YARP};
-\node[service] (identity) at (7.0,3.0) {IdentityService};
-\node[service] (catalog) at (7.0,1.5) {CatalogService};
-\node[service] (warehouse) at (7.0,0) {WarehouseService};
-\node[service] (order) at (7.0,-1.5) {OrderService};
-\node[bus] (rabbit) at (7.0,-3.2) {RabbitMQ / MassTransit};
+\node[service] (client) at (0,1.6) {Client / UI};
+\node[service] (gateway) at (3.4,1.6) {ApiGateway\\YARP};
 
-\node[store] (iddb) at (11.0,3.0) {SQL Server\\IdentityDb};
-\node[store] (mongodb) at (11.0,1.5) {MongoDB\\CatalogDb};
-\node[store] (pg) at (11.0,0) {PostgreSQL\\WarehouseDb};
-\node[store] (orderdb) at (11.0,-1.5) {SQL Server\\OrderDb};
-\node[store] (redis) at (11.0,-3.2) {Redis};
-\node[store] (seq) at (3.2,-3.2) {Seq};
+\node[service] (identity) at (7.0,4.2) {IdentityService};
+\node[service] (catalog) at (7.0,2.8) {CatalogService};
+\node[service] (warehouse) at (7.0,1.4) {WarehouseService};
+\node[service] (order) at (7.0,0.0) {OrderService};
 
-\draw[arr] (client) -- (gateway);
-\draw[arr] (gateway) -- (identity);
-\draw[arr] (gateway) -- (catalog);
-\draw[arr] (gateway) -- (warehouse);
-\draw[arr] (gateway) -- (order);
-\draw[arr] (identity) -- (iddb);
-\draw[arr] (catalog) -- (mongodb);
-\draw[arr] (warehouse) -- (pg);
-\draw[arr] (order) -- (orderdb);
-\draw[arr] (catalog) -- (redis);
-\draw[arr] (warehouse) -- (redis);
-\draw[async] (catalog) -- (rabbit);
-\draw[async] (warehouse) -- (rabbit);
-\draw[async] (order) -- (rabbit);
-\draw[async] (gateway) -- (seq);
-\draw[async] (identity.west) .. controls +(0,-2.2) and +(1.4,1.2) .. (seq.north);
-\draw[async] (catalog.west) .. controls +(-1.4,0) and +(1.6,0.8) .. (seq.north);
-\draw[async] (warehouse.west) .. controls +(-1.2,0) and +(1.4,0.2) .. (seq.east);
-\draw[async] (order.west) .. controls +(-1.2,0) and +(1.4,-0.4) .. (seq.east);
+\node[store] (iddb) at (11.2,4.2) {SQL Server\\IdentityDb};
+\node[store] (mongodb) at (11.2,2.8) {MongoDB\\CatalogDb};
+\node[store] (pg) at (11.2,1.4) {PostgreSQL\\WarehouseDb};
+\node[store] (orderdb) at (11.2,0.0) {SQL Server\\OrderDb};
+
+\node[infra] (rabbit) at (7.0,-2.0) {RabbitMQ /\\MassTransit};
+\node[store] (redis) at (11.2,-1.8) {Redis\\Cache};
+\node[store] (seq) at (3.4,-1.8) {Seq\\Logs};
+
+\draw[arr] (client.east) -- (gateway.west);
+
+\coordinate (httpBus) at (5.1,1.6);
+\draw[arr] (gateway.east) -- (httpBus);
+\draw[arr] (httpBus) |- (identity.west);
+\draw[arr] (httpBus) |- (catalog.west);
+\draw[arr] (httpBus) |- (warehouse.west);
+\draw[arr] (httpBus) |- (order.west);
+
+\draw[arr] (identity.east) -- (iddb.west);
+\draw[arr] (catalog.east) -- (mongodb.west);
+\draw[arr] (warehouse.east) -- (pg.west);
+\draw[arr] (order.east) -- (orderdb.west);
+
+\coordinate (msgBusTop) at (5.75,2.8);
+\coordinate (msgBusBottom) at (5.75,-2.0);
+\draw[async] (catalog.west) -- (msgBusTop);
+\draw[async] (warehouse.west) -- (5.75,1.4);
+\draw[async] (order.west) -- (5.75,0.0);
+\draw[async] (msgBusTop) -- (msgBusBottom) -- (rabbit.west);
+
+\coordinate (cacheBus) at (13.0,-0.9);
+\draw[async] (catalog.east) -- ++(0.45,0) |- (cacheBus);
+\draw[async] (warehouse.east) -- ++(0.45,0) |- (cacheBus);
+\draw[async] (cacheBus) -- (redis.north east);
+
+\draw[async] (gateway.south) -- (seq.north);
+\draw[async] (msgBusBottom) .. controls (4.8,-2.5) and (4.3,-2.1) .. (seq.south);
 \end{tikzpicture}%
 }

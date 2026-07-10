@@ -1,27 +1,37 @@
-\resizebox{0.88\textwidth}{!}{%
-\begin{tikzpicture}[font=\footnotesize]
-\node[ucactor] (customer) at (-2.8,0) {Khách hàng};
-\node[ucactor] (zalopay) at (11.2,1.0) {ZaloPay};
-\node[ucactor] (warehouse) at (11.2,-1.6) {Warehouse\\Service};
+\resizebox{0.9\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  uc/.style={usecase,text width=2.85cm,minimum height=0.86cm},
+  actor/.style={ucactor,text width=2.35cm,minimum height=0.8cm}
+]
+\node[actor] (customer) at (-3.0,0.3) {Khách hàng};
+\node[actor] (zalopay) at (11.5,1.2) {ZaloPay};
+\node[actor] (warehouse) at (11.5,-1.8) {Warehouse\\Service};
 
-\node[usecase] (create) at (2.0,3.0) {Tạo đơn hàng};
-\node[usecase] (pay) at (2.0,1.0) {Thanh toán / thử lại};
-\node[usecase] (history) at (2.0,-1.0) {Xem đơn và lịch sử saga};
-\node[usecase] (cancel) at (2.0,-3.0) {Hủy đơn hàng};
-\node[usecase] (reserve) at (6.5,3.0) {Giữ tồn kho};
-\node[usecase] (release) at (6.5,-3.0) {Nhả tồn kho};
+\node[uc] (create) at (1.0,2.8) {Tạo đơn hàng};
+\node[uc] (pay) at (1.0,1.2) {Thanh toán / thử lại};
+\node[uc] (history) at (1.0,-0.4) {Xem đơn và lịch sử saga};
+\node[uc] (cancel) at (1.0,-2.0) {Hủy đơn hàng};
+\node[uc] (reserve) at (7.4,2.8) {Giữ tồn kho};
+\node[uc] (release) at (7.4,-2.0) {Nhả tồn kho};
 
 \node[ucboundary,fit=(create)(pay)(history)(cancel)(reserve)(release)] (system) {};
+\node[fill=white,font=\bfseries,inner xsep=4pt] at (system.north) {OrderService};
 
-\draw[ucassoc] (customer) -- (create);
-\draw[ucassoc] (customer) -- (pay);
-\draw[ucassoc] (customer) -- (history);
-\draw[ucassoc] (customer) -- (cancel);
-\draw[ucinclude] (create) -- node[above]{\textless\textless include\textgreater\textgreater} (reserve);
-\draw[ucinclude] (cancel) -- node[below]{\textless\textless include\textgreater\textgreater} (release);
-\draw[ucassoc] (zalopay) -- (pay);
-\draw[ucassoc] (warehouse) -- (reserve);
-\draw[ucassoc] (warehouse) -- (release);
-\node[fill=white,font=\bfseries] at (system.north) {OrderService};
+\begin{scope}[on background layer]
+\draw[ucassoc] (customer.east) -- ($(create.west)+(-0.08,0)$);
+\draw[ucassoc] (customer.east) -- ($(pay.west)+(-0.08,0)$);
+\draw[ucassoc] (customer.east) -- ($(history.west)+(-0.08,0)$);
+\draw[ucassoc] (customer.east) -- ($(cancel.west)+(-0.08,0)$);
+\draw[ucassoc] (zalopay.west) -- ($(pay.east)+(0.08,0)$);
+
+\coordinate (warehouseBus) at (9.35,-1.8);
+\draw[ucassoc] (warehouse.west) -- (warehouseBus);
+\draw[ucassoc] (warehouseBus) |- ($(reserve.east)+(0.08,0)$);
+\draw[ucassoc] (warehouseBus) |- ($(release.east)+(0.08,0)$);
+\end{scope}
+
+\draw[ucinclude] (create.east) -- node[above,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (reserve.west);
+\draw[ucinclude] (cancel.east) -- node[below,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (release.west);
 \end{tikzpicture}%
 }

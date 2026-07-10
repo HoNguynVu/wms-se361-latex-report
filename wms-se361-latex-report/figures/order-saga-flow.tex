@@ -1,17 +1,44 @@
+\resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-  node distance=0.38cm,
-  flowstep/.style={draw=black,rounded corners,text width=11.0cm,minimum width=11.3cm,minimum height=0.60cm,align=left,fill=white,inner xsep=6pt},
-  flowevent/.style={draw=black,dashed,rounded corners,text width=11.0cm,minimum width=11.3cm,minimum height=0.60cm,align=left,fill=white,inner xsep=6pt},
-  arr/.style={-{Latex},thick,draw=black}
+  font=\scriptsize,
+  lane/.style={draw=black,rounded corners=2pt,text width=2.6cm,minimum height=0.75cm,align=center,fill=white,inner sep=4pt},
+  event/.style={draw=black,dashed,rounded corners=2pt,text width=2.9cm,minimum height=0.75cm,align=center,fill=white,inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]},thick,draw=black},
+  async/.style={-{Latex[length=2mm]},thick,dashed,draw=black}
 ]
-\node[flowstep] (s1) {1. Client gọi \textbf{POST /api/Order} qua ApiGateway kèm JWT};
-\node[flowstep,below=of s1] (s2) {2. OrderService commit Order và OrderItems trong OrderDb};
-\node[flowevent,below=of s2] (s3) {3. Publish \textbf{OrderSubmittedEvent}; Saga tạo state và gửi \textbf{AllocateOrderCommand}};
-\node[flowstep,below=of s3] (s4) {4. WarehouseService tính AvailableStock, tăng ReservedQuantity và tạo StockReservation};
-\node[flowevent,below=of s4] (s5) {5a. Thành công: \textbf{InventoryAllocatedEvent}; 5b. Thất bại: \textbf{InventoryAllocationFailedEvent}};
-\node[flowstep,below=of s5] (s6) {6. Saga cập nhật AwaitingPayment/Paid hoặc Failed bằng \textbf{UpdateOrderStatusCommand}};
-\node[flowevent,below=of s6] (s7) {7. ZaloPay callback commit payment rồi publish \textbf{PaymentSuccessEvent}};
-\node[flowstep,below=of s7] (s8) {8. Nếu payment và stock đều thành công, Saga đạt trạng thái Completed; Order có trạng thái Paid};
-\node[flowevent,below=of s8] (s9) {9. Khi hủy: \textbf{OrderCancelledEvent} $\rightarrow$ \textbf{ReleaseOrderStockCommand} $\rightarrow$ Order Cancelled};
-\foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6,s6/s7,s7/s8,s8/s9}{\draw[arr] (\a) -- (\b);}
-\end{tikzpicture}
+\node[lane] (client) at (0,2.2) {Client\\POST /api/Order};
+\node[lane] (gateway) at (3.2,2.2) {ApiGateway\\route request};
+\node[lane] (order) at (6.4,2.2) {OrderService\\commit Order};
+\node[event] (submitted) at (9.8,2.2) {OrderSubmitted\\Event};
+\node[lane] (saga) at (13.0,2.2) {Order Saga\\create state};
+
+\node[event] (allocate) at (13.0,0.6) {AllocateOrder\\Command};
+\node[lane] (warehouse) at (9.8,0.6) {WarehouseService\\reserve stock};
+\node[event] (allocated) at (6.4,0.6) {InventoryAllocated\\or Failed};
+
+\node[lane] (payment) at (6.4,-1.0) {Payment / ZaloPay\\callback};
+\node[event] (paid) at (9.8,-1.0) {PaymentSuccess\\Event};
+\node[lane] (status) at (13.0,-1.0) {UpdateOrderStatus\\Paid / Failed};
+
+\node[event] (cancel) at (3.2,-1.0) {OrderCancelled\\Event};
+\node[event] (release) at (3.2,-2.4) {ReleaseOrderStock\\Command};
+\node[lane] (released) at (6.4,-2.4) {WarehouseService\\release reservation};
+\node[lane] (cancelled) at (9.8,-2.4) {OrderService\\Cancelled};
+
+\draw[arr] (client) -- (gateway);
+\draw[arr] (gateway) -- (order);
+\draw[async] (order) -- (submitted);
+\draw[async] (submitted) -- (saga);
+\draw[async] (saga) -- (allocate);
+\draw[async] (allocate) -- (warehouse);
+\draw[async] (warehouse) -- (allocated);
+\draw[async] (allocated) -- (saga);
+\draw[arr] (payment) -- (paid);
+\draw[async] (paid) -- (saga);
+\draw[async] (saga) -- (status);
+\draw[async] (order.south) |- (cancel.east);
+\draw[async] (cancel) -- (release);
+\draw[async] (release) -- (released);
+\draw[async] (released) -- (cancelled);
+\end{tikzpicture}%
+}

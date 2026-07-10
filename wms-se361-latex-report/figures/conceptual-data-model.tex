@@ -1,28 +1,49 @@
 \resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-  entity/.style={draw=black,rounded corners,minimum width=2.7cm,minimum height=0.8cm,align=center,fill=white},
-  arr/.style={-{Latex},thick,draw=black},
-  ref/.style={-{Latex},thick,dashed,draw=black}
+  font=\scriptsize,
+  entity/.style={draw=black,rounded corners=2pt,text width=2.85cm,minimum height=0.72cm,align=center,fill=white,inner sep=4pt},
+  group/.style={draw=black,dashed,rounded corners=2pt,inner xsep=10pt,inner ysep=10pt},
+  arr/.style={-{Latex[length=2mm]},thick,draw=black},
+  ref/.style={-{Latex[length=2mm]},thick,dashed,draw=black}
 ]
-\node[entity] (account) {IdentityDb\\Account};
-\node[entity,below=1.0cm of account] (address) {CustomerAddress};
-\node[entity,right=2.0cm of account] (order) {OrderDb\\Order};
-\node[entity,below=1.0cm of order] (payment) {Payment};
-\node[entity,right=2.0cm of order] (item) {OrderItem};
-\node[entity,right=2.0cm of item] (product) {CatalogDb\\Product};
-\node[entity,below=1.0cm of product] (category) {Category};
-\node[entity,below=1.2cm of item] (reservation) {WarehouseDb\\StockReservation};
-\node[entity,right=2.0cm of reservation] (inventory) {Inventory};
-\node[entity,below=1.0cm of inventory] (warehouse) {Warehouse};
+\node[entity] (account) at (0,3.2) {Account};
+\node[entity] (address) at (0,1.9) {CustomerAddress};
+\node[group,fit=(account)(address)] (identityGroup) {};
+\node[fill=white,font=\bfseries,inner xsep=3pt] at (identityGroup.north) {IdentityDb};
 
-\draw[arr] (account) -- node[left,font=\scriptsize]{1--n} (address);
-\draw[arr] (order) -- node[right,font=\scriptsize]{1--1} (payment);
-\draw[arr] (order) -- node[above,font=\scriptsize]{1--n} (item);
-\draw[arr] (product) -- node[right,font=\scriptsize]{n--1} (category);
-\draw[arr] (reservation) -- (inventory);
-\draw[arr] (inventory) -- node[right,font=\scriptsize]{n--1} (warehouse);
-\draw[ref] (account) -- node[above,font=\scriptsize]{AccountId} (order);
-\draw[ref] (item) -- node[above,font=\scriptsize]{ProductId/snapshot} (product);
-\draw[ref] (order) -- node[left,font=\scriptsize]{OrderId} (reservation);
+\node[entity] (product) at (8.4,3.2) {Product};
+\node[entity] (category) at (8.4,1.9) {Category};
+\node[group,fit=(product)(category)] (catalogGroup) {};
+\node[fill=white,font=\bfseries,inner xsep=3pt] at (catalogGroup.north) {CatalogDb};
+
+\node[entity] (order) at (0,-0.2) {Order};
+\node[entity] (item) at (0,-1.5) {OrderItem};
+\node[entity] (payment) at (0,-2.8) {Payment};
+\node[entity] (state) at (0,-4.1) {OrderState};
+\node[group,fit=(order)(item)(payment)(state)] (orderGroup) {};
+\node[fill=white,font=\bfseries,inner xsep=3pt] at (orderGroup.north) {OrderDb};
+
+\node[entity] (inventory) at (8.4,-0.8) {Inventory};
+\node[entity] (warehouse) at (8.4,-2.1) {Warehouse};
+\node[entity] (reservation) at (8.4,-3.4) {StockReservation};
+\node[group,fit=(inventory)(warehouse)(reservation)] (warehouseGroup) {};
+\node[fill=white,font=\bfseries,inner xsep=3pt] at (warehouseGroup.north) {WarehouseDb};
+
+\draw[arr] (account.south) -- node[right,fill=white,inner sep=1pt]{1--n} (address.north);
+\draw[arr] (product.south) -- node[right,fill=white,inner sep=1pt]{n--1} (category.north);
+\draw[arr] (order.south) -- node[right,fill=white,inner sep=1pt]{1--n} (item.north);
+
+\coordinate (orderRelBus) at ($(order.west)+(-0.35,0)$);
+\draw[arr] (order.west) -- (orderRelBus);
+\draw[arr] (orderRelBus) |- node[pos=0.66,left,fill=white,inner sep=1pt]{1--1} (payment.west);
+\draw[arr] (orderRelBus) |- node[pos=0.72,left,fill=white,inner sep=1pt]{1--1} (state.west);
+
+\draw[arr] (inventory.south) -- node[right,fill=white,inner sep=1pt]{n--1} (warehouse.north);
+\coordinate (stockRelBus) at ($(reservation.west)+(-0.35,0)$);
+\draw[arr] (reservation.west) -- (stockRelBus) |- node[pos=0.72,left,fill=white,inner sep=1pt]{n--1} (inventory.west);
+
+\draw[ref] ($(orderGroup.north west)+(0.15,0)$) -- node[left,fill=white,inner sep=1pt]{AccountId} ($(identityGroup.south west)+(0.15,0)$);
+\draw[ref] ($(orderGroup.north east)+(-0.2,0)$) .. controls (3.9,0.55) and (4.9,1.2) .. node[above,fill=white,inner sep=1pt]{ProductId / snapshot} ($(catalogGroup.south west)+(0.2,0)$);
+\draw[ref] (warehouseGroup.west) -- node[above,fill=white,inner sep=1pt]{OrderId} (orderGroup.east);
 \end{tikzpicture}%
 }

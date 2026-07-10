@@ -1,0 +1,3097 @@
+  ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH
+   TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN
+          KHOA CÔNG NGHỆ PHẦN MỀM
+
+
+
+
+         BÁO CÁO ĐỒ ÁN MÔN HỌC
+              MÔN HỌC: SE361.Q21
+
+
+WAREHOUSE MANAGEMENT SYSTEM
+HỆ THỐNG QUẢN LÝ KHO THEO KIẾN TRÚC
+                MICROSERVICES
+
+
+
+
+Giảng viên hướng dẫn: TS. Nguyễn Duy Khánh
+
+  Sinh viên thực hiện: Hồ Nguyên Vũ
+
+     Mã số sinh viên: 23521805
+
+  Sinh viên thực hiện: Nguyễn Quang Vinh
+
+     Mã số sinh viên: 23521792
+
+               Lớp: SE361.Q21
+
+
+
+
+      TP. HỒ CHÍ MINH, THÁNG 07 NĂM 2026
+                                    TÓM TẮT
+
+Báo cáo trình bày quá trình khảo sát mã nguồn, phân tích yêu cầu, thiết kế và đánh
+giá hệ thống Warehouse Management System theo kiến trúc microservices. Backend
+được xây dựng trên .NET 8 và chia thành ApiGateway, IdentityService, CatalogService,
+WarehouseService, OrderService cùng SharedLibrary. Hệ thống sử dụng YARP cho cổng
+HTTP, RabbitMQ/MassTransit cho message bất đồng bộ, Redis cho cache, Seq cho log
+tập trung và mô hình database-per-service với SQL Server, PostgreSQL, MongoDB.
+      Trọng tâm kỹ thuật là workflow đặt hàng phân tán. OrderService commit đơn
+hàng và phát OrderSubmittedEvent; MassTransit Saga yêu cầu WarehouseService giữ
+tồn kho; WarehouseService quản lý Quantity, ReservedQuantity và StockReservation,
+dùng optimistic concurrency cùng EF Outbox; ZaloPay callback phát PaymentSucces-
+sEvent. Hai cờ IsPaid/IsStockAllocated giúp saga xử lý trường hợp thanh toán và giữ
+kho đến khác thứ tự. Khi hủy, ReleaseOrderStockCommand thực hiện hành động bù trừ
+và được thiết kế idempotent khi reservation đã được nhả.
+      Báo cáo đặc tả chi tiết 13 use case, đối chiếu endpoint với actor/quyền hiện tại
+và ghi nhận các khoảng trống: Gateway thiếu route CustomerAddress/Payment, Cata-
+log/Warehouse chưa áp dụng role policy đầy đủ, callback sandbox đang bypass MAC
+sai, CreateOrder tin giá từ client và duplicate allocation cần được hardening. Kết quả
+kiểm tra bốn test project cho thấy 33/33 unit test đạt, không có test lỗi hoặc bị bỏ qua;
+tuy nhiên vẫn cần integration/end-to-end test cho broker, outbox, concurrency và order-
+ing event.
+      Từ khóa: Warehouse Management System, Microservices, CQRS, Saga, Trans-
+actional Outbox, Idempotency, RabbitMQ, MassTransit, .NET 8.
+
+
+
+
+                                            i
+Mục lục
+
+
+TÓM TẮT                                                                                i
+
+DANH MỤC BẢNG                                                                         ii
+
+DANH MỤC HÌNH ẢNH                                                                     iii
+
+Chương 1:    Giới thiệu                                                                1
+  1.1 Bối cảnh đề tài . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    1
+  1.2 Mục tiêu đề tài . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    1
+  1.3 Phạm vi đề tài . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     1
+  1.4 Cấu trúc báo cáo . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     2
+
+Chương 2:    Mô tả tổng quan                                                           3
+  2.1 Góc nhìn sản phẩm . . . . . . . . . . . . . . . . . . . . . . . . . . . .        3
+  2.2 Đối tượng liên quan . . . . . . . . . . . . . . . . . . . . . . . . . . . .      3
+  2.3 Yêu cầu chức năng . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      3
+  2.4 Yêu cầu phi chức năng . . . . . . . . . . . . . . . . . . . . . . . . . . .      5
+  2.5 Ràng buộc và giả định . . . . . . . . . . . . . . . . . . . . . . . . . . .      6
+  2.6 Ngoài phạm vi phiên bản hiện tại . . . . . . . . . . . . . . . . . . . . .       6
+
+Chương 3:    Công nghệ sử dụng                                                         7
+  3.1 Nền tảng backend . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       7
+  3.2 Giao tiếp và kiến trúc phân tán . . . . . . . . . . . . . . . . . . . . . .      8
+  3.3 Database per Service . . . . . . . . . . . . . . . . . . . . . . . . . . . .     8
+  3.4 Công nghệ kiểm thử và CI . . . . . . . . . . . . . . . . . . . . . . . . .       9
+  3.5 Lý do lựa chọn . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     9
+
+
+
+                                          ii
+Chương 4:    Chức năng hệ thống                                                       10
+  4.1 IdentityService . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   10
+  4.2 CatalogService . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    10
+  4.3 WarehouseService . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      10
+  4.4 OrderService . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    11
+  4.5 ApiGateway . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      11
+  4.6 SharedLibrary . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .     11
+  4.7 Phân biệt chức năng đã cài đặt và chức năng dự kiến . . . . . . . . . . .       12
+
+Chương 5:    Kiến trúc hệ thống                                                       13
+  5.1 Kiến trúc tổng thể . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    13
+  5.2 Phân rã theo bounded context . . . . . . . . . . . . . . . . . . . . . . .      13
+  5.3 Clean Architecture trong từng service . . . . . . . . . . . . . . . . . . .     15
+  5.4 Kiểu giao tiếp . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    15
+  5.5 Nhất quán và độ tin cậy . . . . . . . . . . . . . . . . . . . . . . . . . .     16
+  5.6 Concurrency và invariant tồn kho . . . . . . . . . . . . . . . . . . . . .      16
+  5.7 Observability . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   17
+
+Chương 6:    Phân tích và đặc tả Use Case                                             18
+  6.1 Phạm vi và tác nhân . . . . . . . . . . . . . . . . . . . . . . . . . . . .     18
+  6.2 Sơ đồ Use Case tổng quát . . . . . . . . . . . . . . . . . . . . . . . . .      19
+  6.3 Sơ đồ Use Case theo phân hệ . . . . . . . . . . . . . . . . . . . . . . .       20
+       6.3.1 IdentityService . . . . . . . . . . . . . . . . . . . . . . . . . . .    20
+       6.3.2 CatalogService và WarehouseService . . . . . . . . . . . . . . .         20
+       6.3.3 OrderService . . . . . . . . . . . . . . . . . . . . . . . . . . . .     21
+  6.4 Danh sách Use Case . . . . . . . . . . . . . . . . . . . . . . . . . . . .      21
+  6.5 Đặc tả chi tiết . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   22
+       6.5.1 UC-01 – Đăng ký và xác thực tài khoản . . . . . . . . . . . . . .        22
+       6.5.2 UC-02 – Đăng nhập và quản lý phiên . . . . . . . . . . . . . . .         24
+       6.5.3 UC-03 – Quản lý địa chỉ khách hàng . . . . . . . . . . . . . . .         25
+       6.5.4 UC-04 – Quản lý danh mục . . . . . . . . . . . . . . . . . . . .         27
+
+
+                                          iii
+       6.5.5 UC-05 – Quản lý sản phẩm . . . . . . . . . . . . . . . . . . . .         28
+       6.5.6 UC-06 – Quản lý kho . . . . . . . . . . . . . . . . . . . . . . .        30
+       6.5.7 UC-07 – Nhập kho . . . . . . . . . . . . . . . . . . . . . . . . .       31
+       6.5.8 UC-08 – Xuất kho trực tiếp . . . . . . . . . . . . . . . . . . . .       33
+       6.5.9 UC-09 – Chuyển kho . . . . . . . . . . . . . . . . . . . . . . .         34
+       6.5.10 UC-10 – Tạo đơn hàng . . . . . . . . . . . . . . . . . . . . . . .      35
+       6.5.11 UC-11 – Thanh toán đơn hàng . . . . . . . . . . . . . . . . . . .       38
+       6.5.12 UC-12 – Hủy đơn hàng . . . . . . . . . . . . . . . . . . . . . .        40
+       6.5.13 UC-13 – Theo dõi health và log . . . . . . . . . . . . . . . . . .      41
+  6.6 Ma trận actor, quyền và hiện trạng cài đặt . . . . . . . . . . . . . . . . .    42
+  6.7 Nhận xét về tính đầy đủ của Use Case . . . . . . . . . . . . . . . . . . .      44
+
+Chương 7:    Ứng dụng Microservices trong hệ thống                                    45
+  7.1 Lý do chọn feature Order . . . . . . . . . . . . . . . . . . . . . . . . .      45
+  7.2 Message contract trong workflow . . . . . . . . . . . . . . . . . . . . .       45
+  7.3 Saga State Machine . . . . . . . . . . . . . . . . . . . . . . . . . . . .      47
+  7.4 Transactional Outbox . . . . . . . . . . . . . . . . . . . . . . . . . . .      47
+  7.5 Inbox và idempotency . . . . . . . . . . . . . . . . . . . . . . . . . . .      48
+  7.6 CQRS và Service Layer . . . . . . . . . . . . . . . . . . . . . . . . . .       48
+  7.7 Cache-Aside và eventual consistency . . . . . . . . . . . . . . . . . . .       48
+  7.8 Luồng thành công . . . . . . . . . . . . . . . . . . . . . . . . . . . . .      49
+  7.9 Luồng lỗi và bù trừ . . . . . . . . . . . . . . . . . . . . . . . . . . . .     49
+       7.9.1 Thiếu hàng hoặc concurrency conflict . . . . . . . . . . . . . . .       49
+       7.9.2 Hủy sau khi giữ hàng . . . . . . . . . . . . . . . . . . . . . . .       49
+       7.9.3 Message hoặc service tạm thời lỗi . . . . . . . . . . . . . . . . .      50
+  7.10 Đánh giá pattern . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   50
+
+Chương 8:    Thiết kế dữ liệu và API                                                  51
+  8.1 Nguyên tắc sở hữu dữ liệu . . . . . . . . . . . . . . . . . . . . . . . . .     51
+  8.2 Mô hình dữ liệu khái niệm . . . . . . . . . . . . . . . . . . . . . . . . .     51
+  8.3 Entity và invariant quan trọng . . . . . . . . . . . . . . . . . . . . . . .    51
+
+
+                                          iv
+  8.4 Danh mục API . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       53
+  8.5 Khả năng truy cập qua ApiGateway . . . . . . . . . . . . . . . . . . . .         56
+  8.6 Response và xử lý lỗi . . . . . . . . . . . . . . . . . . . . . . . . . . .      56
+  8.7 Rủi ro thiết kế dữ liệu cần khắc phục . . . . . . . . . . . . . . . . . . .      56
+
+Chương 9:    Triển khai, CI/CD và vận hành                                             58
+  9.1 Mô hình chạy local . . . . . . . . . . . . . . . . . . . . . . . . . . . .       58
+  9.2 Docker image . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       58
+  9.3 CI pipeline . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    59
+  9.4 Health check và logging . . . . . . . . . . . . . . . . . . . . . . . . . .      59
+  9.5 Quản lý cấu hình và secret . . . . . . . . . . . . . . . . . . . . . . . . .     59
+  9.6 Runbook kiểm tra workflow Order . . . . . . . . . . . . . . . . . . . .          60
+  9.7 Sự cố thường gặp . . . . . . . . . . . . . . . . . . . . . . . . . . . . .       60
+
+Chương 10: Kiểm thử và đánh giá                                                        62
+  10.1 Chiến lược kiểm thử . . . . . . . . . . . . . . . . . . . . . . . . . . . .     62
+  10.2 Kết quả chạy test . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   62
+  10.3 Các nhóm test đã có . . . . . . . . . . . . . . . . . . . . . . . . . . . .     62
+  10.4 Test case end-to-end cần bổ sung . . . . . . . . . . . . . . . . . . . . .      63
+  10.5 Tiêu chí chấp nhận . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    65
+  10.6 Nhận xét chất lượng hiện tại . . . . . . . . . . . . . . . . . . . . . . . .    65
+
+Chương 11: Kết luận và hướng phát triển                                                67
+  11.1 Kết quả đạt được . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    67
+  11.2 Hạn chế và rủi ro . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   67
+  11.3 Hướng phát triển ưu tiên . . . . . . . . . . . . . . . . . . . . . . . . . .    68
+  11.4 Đánh giá tổng quát . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    68
+
+Chương A: Danh sách port và endpoint vận hành                                          69
+  A.1 Port ứng dụng .NET . . . . . . . . . . . . . . . . . . . . . . . . . . . .       69
+  A.2 Route qua ApiGateway . . . . . . . . . . . . . . . . . . . . . . . . . .         69
+  A.3 Port hạ tầng Docker . . . . . . . . . . . . . . . . . . . . . . . . . . . .      70
+
+
+                                           v
+  A.4 URL debug thường dùng . . . . . . . . . . . . . . . . . . . . . . . . .        70
+
+Chương B: Ma trận truy vết yêu cầu                                                   71
+  B.1 Ưu tiên hoàn thiện . . . . . . . . . . . . . . . . . . . . . . . . . . . . .   72
+
+
+
+
+                                          vi
+Danh sách bảng
+
+ 2.1 Nhóm liên quan và nhu cầu chính . . . . . . . . . . . . . . . . . . . . .      3
+ 2.2 Yêu cầu chức năng mức hệ thống . . . . . . . . . . . . . . . . . . . . .       4
+ 2.3 Yêu cầu phi chức năng và cơ chế đáp ứng . . . . . . . . . . . . . . . .        5
+
+ 3.1 Công nghệ backend và vị trí áp dụng . . . . . . . . . . . . . . . . . . .      7
+ 3.2 Công nghệ giao tiếp và hạ tầng . . . . . . . . . . . . . . . . . . . . . .     8
+ 3.3 Công nghệ lưu trữ theo bounded context . . . . . . . . . . . . . . . . .       8
+ 3.4 Công cụ bảo đảm chất lượng . . . . . . . . . . . . . . . . . . . . . . .       9
+
+ 5.1 Bounded context và trách nhiệm service . . . . . . . . . . . . . . . . .      14
+ 5.2 Phân loại giao tiếp giữa các module . . . . . . . . . . . . . . . . . . . .   15
+
+ 6.1 Danh sách use case chính . . . . . . . . . . . . . . . . . . . . . . . . .    21
+ 6.2 Đặc tả UC-01 – Đăng ký và xác thực tài khoản . . . . . . . . . . . . . .      23
+ 6.3 Đặc tả UC-02 – Đăng nhập và quản lý phiên . . . . . . . . . . . . . . .       24
+ 6.4 Đặc tả UC-03 – Quản lý địa chỉ khách hàng . . . . . . . . . . . . . . .       26
+ 6.5 Đặc tả UC-04 – Quản lý danh mục . . . . . . . . . . . . . . . . . . . .       27
+ 6.6 Đặc tả UC-05 – Quản lý sản phẩm . . . . . . . . . . . . . . . . . . . .       29
+ 6.7 Đặc tả UC-06 – Quản lý kho . . . . . . . . . . . . . . . . . . . . . . .      30
+ 6.8 Đặc tả UC-07 – Nhập kho . . . . . . . . . . . . . . . . . . . . . . . . .     31
+ 6.9 Đặc tả UC-08 – Xuất kho trực tiếp . . . . . . . . . . . . . . . . . . . .     33
+ 6.10 Đặc tả UC-09 – Chuyển kho . . . . . . . . . . . . . . . . . . . . . . . .    34
+ 6.11 Đặc tả UC-10 – Tạo đơn hàng . . . . . . . . . . . . . . . . . . . . . . .    35
+ 6.12 Đặc tả UC-11 – Thanh toán đơn hàng . . . . . . . . . . . . . . . . . . .     38
+ 6.13 Đặc tả UC-12 – Hủy đơn hàng . . . . . . . . . . . . . . . . . . . . . .      40
+ 6.14 Đặc tả UC-13 – Theo dõi health và log . . . . . . . . . . . . . . . . . .    41
+
+
+                                        vii
+6.15 Đối chiếu actor nghiệp vụ với bảo vệ endpoint hiện tại . . . . . . . . . .     43
+
+7.1 Event/command của Order saga . . . . . . . . . . . . . . . . . . . . . .        46
+7.2 Ưu điểm, chi phí và kiểm soát cần thiết . . . . . . . . . . . . . . . . . .     50
+
+8.1 Data ownership và dữ liệu tham chiếu . . . . . . . . . . . . . . . . . . .      51
+8.2 Entity, thuộc tính chính và invariant . . . . . . . . . . . . . . . . . . . .   52
+8.3 API công khai và endpoint nghiệp vụ chính . . . . . . . . . . . . . . . .       53
+
+9.1 Các stage của CI . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .    59
+9.2 Chẩn đoán vận hành cơ bản . . . . . . . . . . . . . . . . . . . . . . . .       60
+
+10.1 Kết quả unit test theo service . . . . . . . . . . . . . . . . . . . . . . .   62
+10.2 Đối chiếu nhóm test với hành vi được xác minh . . . . . . . . . . . . .        63
+10.3 Backlog kiểm thử tích hợp và end-to-end ưu tiên . . . . . . . . . . . . .      64
+
+A.1 Port launch profile của các ứng dụng . . . . . . . . . . . . . . . . . . .      69
+A.2 Route được cấu hình trong YARP . . . . . . . . . . . . . . . . . . . . .        69
+A.3 Port host/container của hạ tầng local . . . . . . . . . . . . . . . . . . .     70
+
+B.1 Traceability giữa yêu cầu, UC, cài đặt và kiểm thử . . . . . . . . . . . .      71
+
+
+
+
+                                        viii
+Danh sách hình vẽ
+
+ 5.1 Kiến trúc tổng thể và ranh giới dữ liệu . . . . . . . . . . . . . . . . . .   13
+ 5.2 Cấu trúc layer API – Application – Domain – Infrastructure . . . . . . .      15
+
+ 6.1 Use case tổng quát của hệ thống . . . . . . . . . . . . . . . . . . . . . .   19
+ 6.2 Use case của phân hệ định danh và hồ sơ khách hàng . . . . . . . . . . .      20
+ 6.3 Use case của phân hệ danh mục và kho . . . . . . . . . . . . . . . . . .      20
+ 6.4 Use case của phân hệ đơn hàng và thanh toán . . . . . . . . . . . . . . .     21
+
+ 7.1 Luồng microservices của feature Order . . . . . . . . . . . . . . . . . .     45
+ 7.2 State machine đang được cài đặt cho Order saga . . . . . . . . . . . . .      47
+
+ 8.1 Mô hình dữ liệu khái niệm rút gọn và tham chiếu xuyên service . . . . .       51
+
+
+
+
+                                        ix
+                                   Chương 1:
+                                 GIỚI THIỆU
+
+1.1 Bối cảnh đề tài
+
+Trong các hệ thống bán hàng và quản lý kho, dữ liệu sản phẩm, đơn hàng, tồn kho và tài
+khoản người dùng thường thay đổi độc lập nhưng lại liên kết chặt chẽ trong các luồng
+nghiệp vụ. Nếu toàn bộ hệ thống được triển khai dưới dạng một khối monolith, việc mở
+rộng, kiểm thử, triển khai và cô lập lỗi có thể trở nên khó khăn khi số lượng chức năng
+tăng lên.
+       Đề tài Warehouse Management System hướng đến việc xây dựng một hệ thống
+quản lý kho và bán hàng trực tuyến theo kiến trúc microservices. Hệ thống chia nghiệp
+vụ thành các bounded context riêng: định danh người dùng, danh mục sản phẩm, quản
+lý kho, đơn hàng/thanh toán và gateway truy cập.
+
+1.2 Mục tiêu đề tài
+
+• Phân tích yêu cầu của hệ thống quản lý kho và bán hàng trực tuyến.
+
+• Thiết kế hệ thống theo kiến trúc microservices, mỗi service sở hữu dữ liệu và trách
+  nhiệm riêng.
+
+• Áp dụng các pattern như API Gateway, CQRS, Event-Driven Architecture, Saga, Out-
+  box, Inbox, Repository, Unit of Work và Cache-Aside.
+
+• Cài đặt luồng đặt hàng phân tán giữa OrderService, WarehouseService và Pay-
+  ment/ZaloPay.
+
+• Đánh giá khả năng mở rộng, tính nhất quán dữ liệu cuối cùng và khả năng quan sát hệ
+  thống.
+
+1.3 Phạm vi đề tài
+
+• Quản lý tài khoản, đăng nhập, JWT và địa chỉ khách hàng.
+
+• Quản lý danh mục và sản phẩm.
+
+                                          1
+• Quản lý kho, tồn kho, nhập/xuất/chuyển kho, giữ hàng và nhả hàng.
+
+• Quản lý đơn hàng, thanh toán ZaloPay sandbox, callback thanh toán và hủy đơn.
+
+• Triển khai local bằng Docker Compose cùng RabbitMQ, Redis, MongoDB, Post-
+  greSQL, SQL Server và Seq.
+
+1.4 Cấu trúc báo cáo
+
+Báo cáo gồm các chương chính: mô tả tổng quan, công nghệ sử dụng, chức năng hệ
+thống, kiến trúc hệ thống, use case, ứng dụng microservices, thiết kế dữ liệu/API, triển
+khai vận hành, kiểm thử và kết luận.
+
+
+
+
+                                           2
+                                     Chương 2:
+                           MÔ TẢ TỔNG QUAN
+
+2.1 Góc nhìn sản phẩm
+
+Warehouse Management System là backend quản lý kho kết hợp bán hàng trực tuyến. Hệ
+thống không phải một ứng dụng đơn lẻ mà là tập các tiến trình triển khai độc lập: ApiGate-
+way, IdentityService, CatalogService, WarehouseService và OrderService. SharedLi-
+brary cung cấp contract và thành phần dùng chung nhưng không phải service triển khai
+độc lập. Client truy cập HTTP qua YARP Gateway; các workflow cần phối hợp nhiều
+bounded context dùng RabbitMQ/MassTransit internal-flow.
+       Phiên bản repository hiện tại tập trung vào backend và hạ tầng local, chưa có
+frontend trong solution. Vì vậy, phạm vi đánh giá dựa trên REST API, Swagger, unit
+test, message consumer, saga state và cấu hình Docker/CI.
+
+2.2 Đối tượng liên quan
+
+
+                       Bảng 2.1. Nhóm liên quan và nhu cầu chính
+
+ Đối tượng             Nhu cầu và trách nhiệm
+ Khách hàng            Đăng ký, xác thực email, đăng nhập, quản lý địa chỉ, tạo/xem/thanh
+                       toán/hủy đơn thuộc tài khoản của mình.
+ Nhân viên kho         Quản lý kho, nhập/xuất/chuyển tồn kho, theo dõi lượng khả dụng và
+                       reservation.
+ Quản trị viên         Quản lý category/product, kiểm soát trạng thái order và theo dõi vận
+                       hành.
+ ZaloPay               Tạo giao dịch sandbox và callback kết quả thanh toán.
+ Nhóm phát triển/vận   Build/test/deploy các service; theo dõi health, queue, correlation id
+ hành                  và log tập trung.
+
+
+2.3 Yêu cầu chức năng
+
+
+
+
+                                             3
+                Bảng 2.2. Yêu cầu chức năng mức hệ thống
+
+Mã      Nhóm yêu cầu               Mô tả có thể kiểm chứng
+
+FR-01   Tài khoản và xác thực      Hệ thống cho phép signup, xác
+                                   thực/resend OTP, signin, signout và re-
+                                   set password; JWT chứa accountId phục
+                                   vụ ownership.
+
+FR-02   Hồ sơ giao nhận            Khách hàng CRUD nhiều địa chỉ và chọn
+                                   đúng một địa chỉ mặc định.
+
+FR-03   Danh mục sản phẩm          CRUD Category và Product; đọc dữ liệu
+                                   qua cache; vô hiệu cache sau ghi.
+
+FR-04   Quản lý kho                CRUD Warehouse; nhập kho, xuất trực
+                                   tiếp, chuyển kho và xác nhận xuất phần
+                                   reserved.
+
+FR-05   Đơn hàng                   Tạo order/items, truy vấn theo id/tài
+                                   khoản, xem trạng thái saga, retry pay-
+                                   ment và hủy khi hợp lệ.
+
+FR-06   Giữ/nhả tồn kho            Order saga yêu cầu WarehouseService
+                                   giữ hàng; khi hủy phải nhả đúng reserva-
+                                   tion theo order.
+
+FR-07   Thanh toán                 Tạo ZaloPay link, xử lý callback idem-
+                                   potent và phát PaymentSuccessEvent sau
+                                   khi commit.
+
+FR-08   Đồng bộ liên service       Khi đổi ProductName, CatalogService
+                                   phát UpdateProductEvent để Warehous-
+                                   eService cập nhật snapshot.
+
+FR-09   Quan sát hệ thống          Cung cấp health endpoint/UI, log Seq và
+                                   correlation id xuyên HTTP/message bus.
+
+
+
+                                   4
+2.4 Yêu cầu phi chức năng
+
+
+                Bảng 2.3. Yêu cầu phi chức năng và cơ chế đáp ứng
+
+ Mã           Thuộc tính            Yêu cầu/cơ chế
+
+ NFR-01       Tính sẵn sàng         Lỗi một bounded context không được làm
+                                    mất dữ liệu của service khác; message có thể
+                                    retry và workflow dùng trạng thái trung gian.
+
+ NFR-02       Nhất quán             Mỗi service sở hữu database riêng; workflow
+                                    Order chấp nhận eventual consistency, dùng
+                                    Saga và compensation.
+
+ NFR-03       Tin cậy message       WarehouseService dùng MassTransit EF
+                                    Outbox; release stock được thiết kế idem-
+                                    potent khi reservation không còn.
+
+ NFR-04       Hiệu năng đọc         Catalog/Warehouse dùng Redis Cache-Aside
+                                    với cache key theo danh sách/định danh và
+                                    invalidation sau ghi.
+
+ NFR-05       Bảo mật               JWT bảo vệ dữ liệu khách hàng/order; secret
+                                    phải nằm ngoài source; callback production
+                                    phải kiểm tra MAC.
+
+ NFR-06       Khả năng quan sát     HTTP/message log có CorrelationId; Seq tập
+                                    trung log; health check kiểm tra hạ tầng cốt
+                                    lõi.
+
+ NFR-07       Khả năng kiểm thử     Logic nghiệp vụ nằm ở ser-
+                                    vice/handler/consumer và có test project
+                                    riêng; dependency ngoài được mock.
+
+ NFR-08       Khả năng triển khai   Mỗi service deployable có Dockerfile; CI re-
+                                    store/build, build image, test và push GHCR
+                                    trên master.
+
+
+                                       5
+2.5 Ràng buộc và giả định
+
+     • Mỗi service chỉ ghi database thuộc bounded context của mình; liên kết chéo dùng
+       id/snapshot chứ không dùng foreign key xuyên database.
+
+     • RabbitMQ, Redis, MongoDB, PostgreSQL, hai SQL Server và Seq cần khả dụng
+       để chạy đầy đủ luồng local.
+
+     • Gateway hiện chỉ route Auth, Category, Product, Warehouse và Order; Customer-
+       Address và Payment callback chưa có route tương ứng.
+
+     • Giá, tên sản phẩm trong CreateOrderDTO hiện do client gửi; báo cáo ghi nhận
+       đây là rủi ro cần loại bỏ trước production.
+
+     • Role Admin/WarehouseStaff là vai trò nghiệp vụ; một số controller chưa cài đặt
+       authorization policy tương ứng.
+
+2.6 Ngoài phạm vi phiên bản hiện tại
+
+Frontend hoàn chỉnh, deployment production/Kubernetes, quy trình hoàn tiền tự
+động, rate limiting, API versioning, distributed tracing chuẩn OpenTelemetry và
+integration/end-to-end test bằng container chưa được thể hiện hoàn chỉnh trong reposi-
+tory hiện tại. Các nội dung này được xem là hướng phát triển, không được trình bày như
+kết quả đã triển khai.
+
+
+
+
+                                            6
+                                   Chương 3:
+                         CÔNG NGHỆ SỬ DỤNG
+
+Danh sách công nghệ dưới đây được đối chiếu từ project reference, các file Program.cs,
+Docker Compose và tài liệu kiến trúc nội bộ repo-services, repo-docker-compose,
+internal-patterns.
+
+3.1 Nền tảng backend
+
+
+                     Bảng 3.1. Công nghệ backend và vị trí áp dụng
+
+ Công nghệ                Vai trò trong hệ thống
+ .NET 8 / C#              Nền tảng build toàn bộ service, shared library và test project.
+ ASP.NET Core Web API     Controller, middleware, JWT authentication, Swagger và de-
+                          pendency injection.
+ Entity Framework Core    Mapping/migration/transaction cho IdentityDb, WarehouseDb,
+                          OrderDb và saga state.
+ MongoDB Driver           Truy cập collection Product/Category của CatalogService.
+ MediatR                  CQRS command/query và pipeline behavior trong Warehous-
+                          eService, OrderService.
+ AutoMapper               Mapping entity, request/response DTO tại các application layer.
+ FluentValidation         Kiểm tra command của WarehouseService trước khi handler
+                          thực thi.
+ BCrypt/JWT Bearer        Băm/kiểm tra mật khẩu và xác thực request bằng access token.
+
+
+
+
+                                           7
+3.2 Giao tiếp và kiến trúc phân tán
+
+
+                         Bảng 3.2. Công nghệ giao tiếp và hạ tầng
+
+ Thành phần                 Vai trò
+ YARP                       Reverse proxy tại ApiGateway; ánh xạ path đến cluster/service
+                            nội bộ.
+ RabbitMQ                   Message broker cho command/event của Order, Warehouse và
+                            Catalog.
+ MassTransit                Consumer, publish/send abstraction, saga state machine, EF
+                            Outbox và correlation filter.
+ Redis                      Distributed cache cho Product, Category và Warehouse theo
+                            Cache-Aside.
+ Serilog + Seq              Structured logging và tra cứu tập trung theo Correla-
+                            tionId/OrderId.
+ HealthChecks UI            Tổng hợp trạng thái RabbitMQ, Redis và các database tại Gate-
+                            way.
+ Docker/Docker Compose      Đóng gói service và khởi tạo hạ tầng local lặp lại được.
+
+
+3.3 Database per Service
+
+
+                     Bảng 3.3. Công nghệ lưu trữ theo bounded context
+
+ Service                Kho dữ liệu              Dữ liệu sở hữu
+ IdentityService        SQL Server               Account, OTP, refresh token, Customer-
+                                                 Address.
+ CatalogService         MongoDB                  Product, Category và thông tin linh hoạt
+                                                 Specifications.
+ WarehouseService       PostgreSQL               Warehouse, Inventory, StockReservation,
+                                                 MassTransit inbox/outbox.
+ OrderService           SQL Server               Order, OrderItem, Payment, OrderState
+                                                 của saga.
+ Catalog/Warehouse      Redis                    Cache danh sách/chi tiết; không phải
+                                                 nguồn dữ liệu chuẩn.
+
+
+
+
+                                             8
+3.4 Công nghệ kiểm thử và CI
+
+
+                        Bảng 3.4. Công cụ bảo đảm chất lượng
+
+ Công cụ                  Mục đích
+ xUnit                    Tổ chức 33 unit test hiện có trong bốn test project.
+ Moq                      Mock repository, unit of work, cache, publish endpoint, pay-
+                          ment và external dependency.
+ FluentAssertions         Biểu diễn assertion rõ ràng trong test service/handler/consumer.
+ coverlet.collector       Nền tảng thu thập coverage khi cấu hình lệnh test phù hợp.
+ GitHub Actions           Restore/build solution, build Docker image, chạy unit test và
+                          push image GHCR trên master.
+
+
+3.5 Lý do lựa chọn
+
+.NET và ASP.NET Core phù hợp với cách chia solution nhiều project, hỗ trợ dependency
+injection và middleware thống nhất. EF Core cho phép dùng cùng mô hình lập trình
+với SQL Server/PostgreSQL, trong khi MongoDB phù hợp cấu trúc product có trường
+specifications linh hoạt. RabbitMQ/MassTransit đáp ứng luồng bất đồng bộ dài hạn, còn
+Redis giảm chi phí đọc lặp. Việc kết hợp nhiều công nghệ làm tăng chi phí vận hành,
+nhưng phản ánh đúng mục tiêu học tập về polyglot persistence, database-per-service và
+eventual consistency.
+
+
+
+
+                                           9
+                                   Chương 4:
+                      CHỨC NĂNG HỆ THỐNG
+
+4.1 IdentityService
+
+    • Đăng ký account với username, full name, email, password và phone; băm mật
+      khẩu bằng BCrypt.
+
+    • Sinh, gửi, xác thực và gửi lại OTP cho email verification/password reset.
+
+    • Đăng nhập bằng email/password; cấp JWT có accountId và refresh token; signout
+      bằng revoke token.
+
+    • CRUD địa chỉ nhận hàng theo account; tự đặt địa chỉ đầu tiên làm mặc định,
+      đổi/xóa default an toàn.
+
+4.2 CatalogService
+
+    • CRUD Category và Product trong MongoDB.
+
+    • Product lưu price, category snapshot, image URL và dictionary specifications.
+
+    • Cache danh sách/chi tiết category/product bằng Redis theo Cache-Aside.
+
+    • Khi tên category đổi, cập nhật CategoryName trên product liên quan.
+
+    • Khi ProductName đổi, publish UpdateProductEvent để WarehouseService đồng
+      bộ snapshot.
+
+4.3 WarehouseService
+
+    • CRUD warehouse; query danh sách/chi tiết có cache.
+
+    • Nhập inventory sau khi xác minh product từ CatalogService và kiểm tra capacity.
+
+    • Xuất trực tiếp chỉ từ available stock; chuyển product giữa hai kho; xác nhận xuất
+      phần đã reserved.
+
+    • Giữ hàng cho order có thể chia qua nhiều kho; tạo StockReservation theo từng
+      inventory.
+
+                                         10
+   • Nhả hàng theo OrderId khi hủy; thao tác lặp không làm ReservedQuantity âm.
+
+   • Xử lý optimistic concurrency bằng PostgreSQL xmin; publish success/failure
+     event qua MassTransit EF Outbox.
+
+4.4 OrderService
+
+   • Tạo Order/OrderItems và thông tin giao nhận; publish OrderSubmittedEvent.
+
+   • Query tất cả, theo id, theo account và đọc state/history rút gọn của saga.
+
+   • Tạo ZaloPay link khi tạo order; tạo lại link cho order Pending/AwaitingPayment.
+
+   • Xử lý ZaloPay callback idempotent; đánh dấu RefundNeeded nếu callback đến
+     sau khi order Failed/Cancelled.
+
+   • Hủy order có ownership check; saga bù trừ reservation và cập nhật Cancelled.
+
+   • Endpoint cập nhật status và mock-payment hỗ trợ quản trị/kiểm thử nhưng hiện
+     cần siết phân quyền.
+
+4.5 ApiGateway
+
+   • Reverse proxy bằng YARP cho Auth, Category, Product, Warehouse và Order.
+
+   • Gắn/propagate correlation id, cấu hình CORS và structured logging.
+
+   • Tổng hợp health check và HealthChecks UI cho broker/cache/database.
+
+   • Route CustomerAddress và Payment chưa có trong cấu hình hiện tại.
+
+4.6 SharedLibrary
+
+   • Chuẩn hóa response qua ApiResponse<T> và lỗi qua exception/middleware dùng
+     chung.
+
+   • Cung cấp BaseEntity, audit/domain-event contracts và generic repository seed-
+     work.
+
+   • Chứa integration contract để producer/consumer dùng cùng schema.
+
+   • Cung cấp middleware, delegating handler và MassTransit filter cho CorrelationId.
+
+
+
+                                         11
+4.7 Phân biệt chức năng đã cài đặt và chức năng dự kiến
+
+Backend, handler, consumer, saga, Dockerfile, CI và 33 unit test đã có trong repository.
+Frontend, role policy đầy đủ, refund automation, production callback security, complete
+Compose cho application service và integration/end-to-end test chưa hoàn chỉnh; báo
+cáo không xem các phần này là kết quả đã đạt.
+
+
+
+
+                                          12
+                                   Chương 5:
+                       KIẾN TRÚC HỆ THỐNG
+
+5.1 Kiến trúc tổng thể
+
+Repository gồm năm tiến trình deployable và một SharedLibrary. Client gửi request
+đến ApiGateway; gateway route HTTP đến service sở hữu use case. Giao tiếp cần kết
+quả tức thời dùng HTTP, còn workflow Order và đồng bộ ProductName dùng Rab-
+bitMQ/MassTransit. Mỗi service ghi kho dữ liệu riêng và phát message để các bounded
+context khác hội tụ dữ liệu internal-flow, internal-gateway.
+
+
+                                                                        SQL Server
+                                             IdentityService
+                                                                        IdentityDb
+
+                                                                         MongoDB
+                                             CatalogService
+                                                                         CatalogDb
+
+                     ApiGateway                                         PostgreSQL
+  Client / UI                              WarehouseService
+                       YARP                                             WarehouseDb
+
+                                                                        SQL Server
+                                                OrderService
+                                                                         OrderDb
+
+
+                          Seq           RabbitMQ / MassTransit             Redis
+
+
+                    Hình 5.1. Kiến trúc tổng thể và ranh giới dữ liệu
+
+
+      Trong Hình 5.1, mũi tên liền là HTTP/database/cache; mũi tên nét đứt là message
+hoặc log bất đồng bộ. Seq chỉ nhận log, không trao đổi message nghiệp vụ với RabbitMQ.
+
+5.2 Phân rã theo bounded context
+
+
+
+
+                                           13
+                  Bảng 5.1. Bounded context và trách nhiệm service
+
+Module             Bounded context       Trách nhiệm và dữ liệu sở hữu
+
+ApiGateway         Edge/Gateway          Reverse proxy YARP, CORS, correlation
+                                         middleware, health endpoint/UI; không
+                                         sở hữu dữ liệu nghiệp vụ.
+
+IdentityService    Identity/Profile      Account, OTP, JWT/refresh token, cus-
+                                         tomer address và ownership claim.
+
+CatalogService     Catalog               Product, Category, Redis cache và event
+                                         khi thay đổi ProductName.
+
+Warehouse-
+                   Warehouse             Warehouse, Inventory, StockReservation;
+Service
+                                         invariant Quantity/ReservedQuantity; EF
+                                         Outbox.
+
+OrderService       Order/Payment         Order, OrderItem, Payment, ZaloPay
+                                         adapter, Order saga và cập nhật trạng
+                                         thái.
+
+SharedLibrary      Shared Kernel         ApiResponse, exception/middleware,
+                                         seedwork, integration contracts và ob-
+                                         servability.
+
+Tests              Quality Assurance     Unit test độc lập cho Identity, Catalog,
+                                         Warehouse và Order; không deploy.
+
+
+
+
+                                        14
+5.3 Clean Architecture trong từng service
+
+
+             API Layer: Controllers, Consumers, Swagger, Middleware
+
+    Application Layer: Commands, Queries, Handlers, DTOs, Validators, Services
+
+           Domain Layer: Entities, Domain Events, Repository Interfaces
+
+  Infrastructure Layer: DbContext, Repositories, Unit of Work, Cache, Message Bus
+
+           Hình 5.2. Cấu trúc layer API – Application – Domain – Infrastructure
+
+
+    • API: nhận HTTP/message, lấy claim và chuyển request thành service call hoặc
+       MediatR message.
+
+    • Application: điều phối use case, DTO, validation, mapping, saga và port đến de-
+       pendency ngoài.
+
+    • Domain: entity, invariant, domain event và repository interface.
+
+    • Infrastructure: DbContext, migration, repository/UoW, cache, HTTP adapter và
+       persistence saga/outbox.
+
+       IdentityService và CatalogService chủ yếu dùng Service Layer vì các use case
+CRUD/tuyến tính. WarehouseService và OrderService dùng CQRS/MediatR nhiều hơn
+do có transaction, concurrency và workflow phân tán. Đây là lựa chọn có chủ đích, không
+phải tất cả service buộc phải dùng cùng một pattern.
+
+5.4 Kiểu giao tiếp
+
+
+                      Bảng 5.2. Phân loại giao tiếp giữa các module
+
+ Kiểu                 Ví dụ                        Đặc điểm
+
+ HTTP qua Gate-       Client đến các API ser-      Cần response ngay; route tập trung
+ way                  vice                         nhưng gateway hiện chưa map
+                                                   CustomerAddress/Payment.
+
+
+
+                                           15
+ Kiểu                Ví dụ                      Đặc điểm
+
+ HTTP nội bộ         Warehouse gọi Catalog      Cần xác minh Product và lấy Pro-
+                     khi nhập product           ductName; phụ thuộc khả dụng tạm
+                                                thời của Catalog.
+
+ Command mes-        AllocateOrder, Release-    Một đích xử lý; thể hiện yêu cầu
+ sage                OrderStock, Update-        hành động trong workflow.
+                     OrderStatus
+
+ Event message       OrderSubmitted, Inven-     Mô tả sự kiện đã xảy ra; consumer
+                     toryAllocated/Failed,      phản ứng bất đồng bộ.
+                     PaymentSuccess, Up-
+                     dateProduct
+
+
+5.5 Nhất quán và độ tin cậy
+
+Không có transaction ACID xuyên nhiều database. OrderService commit order rồi saga
+điều phối WarehouseService; nếu thiếu hàng, hệ thống chuyển trạng thái Failed; nếu
+hủy sau khi giữ, ReleaseOrderStock là hành động bù trừ. WarehouseService cấu hình
+MassTransit EF Outbox để message do handler phát được lưu cùng DbContext trans-
+action và dispatch sau commit. Release handler coi việc không tìm thấy reservation là
+thành công, giúp message lặp không làm âm ReservedQuantity.
+
+5.6 Concurrency và invariant tồn kho
+
+Inventory dùng PostgreSQL xmin làm concurrency token. AvailableStock được tính bằng
+Quantity − ReservedQuantity; xuất trực tiếp và allocate chỉ được dùng phần khả
+dụng. Allocation có thể chia một item qua nhiều warehouse và tạo reservation cho từng
+phần. Khi xảy ra DbUpdateConcurrencyException, handler phát InventoryAllocation-
+FailedEvent và không giữ dữ liệu tracker cũ.
+
+
+
+
+                                          16
+5.7 Observability
+
+CorrelationIdMiddleware lấy hoặc tạo X‐Correlation‐ID. DelegatingHandler truyền
+header qua HTTP; MassTransit publish/send/consume filter truyền correlation qua mes-
+sage bus. Serilog đưa thuộc tính này vào Seq, giúp nối request tạo order với message
+allocation, callback và cập nhật trạng thái.
+
+
+
+
+                                               17
+                                  Chương 6:
+              PHÂN TÍCH VÀ ĐẶC TẢ USE CASE
+
+6.1 Phạm vi và tác nhân
+
+Use case được xây dựng từ controller, DTO, command/query handler, consumer và inte-
+gration event đang có trong mã nguồn. Vì hệ thống chưa có frontend, “màn hình” trong
+các luồng dưới đây được hiểu là client gọi REST API qua ApiGateway hoặc Swagger.
+Các tác nhân chính gồm:
+
+    • Khách hàng: đăng ký, đăng nhập, quản lý địa chỉ, tạo/xem/thanh toán/hủy đơn
+      hàng.
+
+    • Quản trị viên: quản lý danh mục, sản phẩm và theo dõi vận hành. Đây là vai
+      trò nghiệp vụ dự kiến; phân quyền theo role chưa được áp dụng đầy đủ trong
+      controller Catalog.
+
+    • Nhân viên kho: quản lý kho, nhập, xuất và chuyển tồn kho. Đây là vai trò nghiệp
+      vụ dự kiến; WarehouseController hiện chưa gắn policy phân quyền.
+
+    • ZaloPay: tạo liên kết thanh toán và gửi callback kết quả về OrderService.
+
+    • Các microservice: OrderService, WarehouseService và CatalogService trao đổi
+      command/event qua RabbitMQ; Email Service gửi OTP.
+
+    • Dev/Admin vận hành: theo dõi health check, RabbitMQ Management và Seq.
+
+
+
+
+                                         18
+6.2 Sơ đồ Use Case tổng quát
+
+
+                                                  Quản trị viên
+
+
+                                        Warehouse Management System
+
+                         UC-01                       UC-04                 UC-10
+                    Đăng ký, xác thực           Quản lý danh mục        Tạo đơn hàng
+
+
+                                                                                «include»
+                                                                                            Khách hàng
+                        UC-02                        UC-05
+   Khách hàng          Đăng nhập                Quản lý sản phẩm            UC-11
+                                                                          Thanh toán
+
+
+                        UC-03                       UC-06
+                                                                                              ZaloPay
+                     Quản lý địa chỉ              Quản lý kho
+                                                                           UC-12
+                                                                        Hủy đơn hàng
+
+                                                    UC-07
+                                                   Nhập kho
+
+
+
+
+                                                     UC-08
+                                                                           UC-13
+                                                    Xuất kho                                Dev / Admin
+                                                                      Theo dõi health/log
+
+
+
+                                                    UC-09
+                                                  Chuyển kho
+
+
+
+                     Nhân viên kho
+
+
+
+
+                          Hình 6.1. Use case tổng quát của hệ thống
+
+
+Sơ đồ 6.1 được trình bày hoàn toàn bằng nét đen, nền trắng để bảo đảm hiển thị rõ khi in
+đơn sắc. Các đường liên kết chỉ biểu diễn tương tác nghiệp vụ; chúng không khẳng định
+rằng phân quyền role đã được cài đặt đầy đủ.
+
+
+
+
+                                                     19
+6.3 Sơ đồ Use Case theo phân hệ
+
+6.3.1 IdentityService
+
+
+                                              IdentityService
+                                                   «include»
+                               Đăng ký tài khoản               Xác thực OTP    Dịch vụ email
+
+
+
+                                                   «include»   Quản lý phiên
+    Khách hàng                    Đăng nhập
+                                                                đăng nhập
+
+
+                                                                Quản lý địa
+                               Đặt lại mật khẩu                                 Khách hàng
+                                                               chỉ nhận hàng
+
+
+
+                 Hình 6.2. Use case của phân hệ định danh và hồ sơ khách hàng
+
+
+6.3.2 CatalogService và WarehouseService
+
+
+                                 Quản trị viên
+
+
+                 CatalogService và WarehouseService
+
+            Quản lý danh mục                       Quản lý sản phẩm
+
+                                                                               CatalogService
+
+
+                 Quản lý kho                           Nhập kho
+
+
+
+
+            Xuất kho trực tiếp                       Chuyển kho
+
+
+                                                                               OrderService
+          Giữ tồn kho cho đơn                        Nhả tồn kho
+
+
+
+
+                                Nhân viên kho
+
+
+
+                       Hình 6.3. Use case của phân hệ danh mục và kho
+
+                                                    20
+6.3.3 OrderService
+
+
+                                              OrderService
+                                                   «include»
+                               Tạo đơn hàng                    Giữ tồn kho
+
+
+
+
+                            Thanh toán / thử lại                                           ZaloPay
+
+      Khách hàng
+
+                               Xem đơn và
+                               lịch sử saga                                               Warehouse
+                                                                                           Service
+
+
+                              Hủy đơn hàng                     Nhả tồn kho
+                                                   «include»
+
+
+
+                   Hình 6.4. Use case của phân hệ đơn hàng và thanh toán
+
+
+6.4 Danh sách Use Case
+
+
+                            Bảng 6.1. Danh sách use case chính
+
+ Mã UC         Tên use case                   Actor chính             Kết quả nghiệp vụ
+
+ UC-01         Đăng ký và xác thực            Khách hàng              Tài khoản được tạo, OTP
+               tài khoản                                              được xác thực và trạng thái
+                                                                      tài khoản được kích hoạt.
+
+ UC-02         Đăng nhập và quản              Khách hàng              Cấp access token, refresh to-
+               lý phiên                                               ken; cho phép đăng xuất hoặc
+                                                                      đặt lại mật khẩu.
+
+ UC-03         Quản lý địa chỉ                Khách hàng              Tạo, sửa, xóa, truy vấn và
+                                                                      chọn địa chỉ mặc định.
+
+ UC-04         Quản lý danh mục               Quản trị viên           CRUD category và đồng bộ
+                                                                      tên danh mục ở product liên
+                                                                      quan.
+
+ UC-05         Quản lý sản phẩm               Quản trị viên           CRUD product, vô hiệu cache
+                                                                      và phát event khi đổi tên.
+
+
+                                                     21
+ Mã UC       Tên use case         Actor chính     Kết quả nghiệp vụ
+
+ UC-06       Quản lý kho          Nhân viên kho   CRUD warehouse và truy vấn
+                                                  kho/tồn kho.
+
+ UC-07       Nhập kho             Nhân viên kho   Tạo hoặc tăng inventory sau
+                                                  khi kiểm tra sản phẩm và sức
+                                                  chứa.
+
+ UC-08       Xuất kho trực tiếp   Nhân viên kho   Giảm tồn khả dụng nhưng
+                                                  không dùng phần đang được
+                                                  giữ.
+
+ UC-09       Chuyển kho           Nhân viên kho   Giảm tồn kho nguồn và
+                                                  tăng/tạo tồn kho đích trong
+                                                  cùng nghiệp vụ.
+
+ UC-10       Tạo đơn hàng         Khách hàng      Tạo order/items, khởi động
+                                                  saga và yêu cầu giữ tồn kho.
+
+ UC-11       Thanh toán đơn       Khách hàng,     Tạo/thử lại payment link,
+             hàng                 ZaloPay         xử lý callback và phát Pay-
+                                                  mentSuccessEvent.
+
+ UC-12       Hủy đơn hàng         Khách hàng      Phát sự kiện hủy, nhả reserva-
+                                                  tion nếu có và cập nhật Can-
+                                                  celled.
+
+ UC-13       Theo dõi health và   Dev/Admin       Quan sát trạng thái hạ tầng,
+             log                                  queue và log có correlation
+                                                  ID.
+
+
+6.5 Đặc tả chi tiết
+
+6.5.1 UC-01 – Đăng ký và xác thực tài khoản
+
+
+
+
+                                      22
+               Bảng 6.2. Đặc tả UC-01 – Đăng ký và xác thực tài khoản
+
+Thành phần               Nội dung
+
+Mã use case              UC-01
+
+Tên use case             Đăng ký và xác thực tài khoản
+
+Tác nhân chính           Khách hàng
+
+Tác nhân phụ             IdentityService, dịch vụ email
+
+Mục tiêu                 Tạo tài khoản bằng thông tin cá nhân, gửi OTP và kích
+                         hoạt tài khoản sau khi email được xác minh.
+
+Tiền điều kiện           Email chưa tồn tại; client cung cấp username, họ tên,
+                         email, mật khẩu và số điện thoại hợp lệ.
+
+Kích hoạt                Client gửi POST /api/Auth/signup.
+
+Luồng chính
+                        Bước 1: AuthController chuyển request cho AuthSer-
+                                  vice.
+
+                        Bước 2: AuthService kiểm tra email chưa được sử dụng
+                                  và kiểm tra dữ liệu bắt buộc.
+
+                        Bước 3: Hệ thống băm mật khẩu, tạo account ở trạng
+                                  thái chưa xác thực và sinh OTP có thời hạn.
+
+                        Bước 4: Account và OTP được lưu trong transaction của
+                                  IdentityDb.
+
+                        Bước 5: EmailService gửi mã OTP đến địa chỉ đã đăng
+                                  ký.
+
+                        Bước 6: Khách hàng gửi POST /api/Auth/verify‐otp
+                                  với accountId và OTP.
+
+                        Bước 7: Hệ thống kiểm tra purpose, hiệu lực và thời hạn
+                                  OTP; sau đó vô hiệu OTP và kích hoạt account.
+
+
+
+
+                                          23
+  Thành phần                Nội dung
+
+  Luồng thay thế            Email đã tồn tại thì trả lỗi conflict; OTP hết hạn
+                            hoặc sai thì từ chối xác thực; khách hàng có thể gọi
+                            /resend‐otp để nhận mã mới.
+
+  Hậu điều kiện             Account tồn tại trong IdentityDb; khi OTP hợp lệ, trạng
+                            thái account là Active và OTP cũ không còn hiệu lực.
+
+  Dữ liệu vào/ra            Vào: username, fullName, email, password, phone,
+                            OTP. Ra: ApiResponse, accountId và trạng thái xác
+                            thực.
+
+  Ngoại lệ                  Lỗi gửi email, lỗi transaction, email trùng, account
+                            không tồn tại, OTP sai/hết hạn/đã dùng.
+
+
+6.5.2 UC-02 – Đăng nhập và quản lý phiên
+
+
+                   Bảng 6.3. Đặc tả UC-02 – Đăng nhập và quản lý phiên
+
+  Thành phần                Nội dung
+
+  Mã use case               UC-02
+
+  Tên use case              Đăng nhập và quản lý phiên
+
+  Tác nhân chính            Khách hàng
+
+  Mục tiêu                  Xác thực email/mật khẩu, cấp JWT và refresh token; hỗ
+                            trợ đăng xuất và đặt lại mật khẩu bằng OTP.
+
+  Tiền điều kiện            Account tồn tại và có thể đăng nhập; với reset password,
+                            email phải thuộc account hợp lệ.
+
+  Kích hoạt                 Client gửi POST /api/Auth/signin.
+
+
+
+
+                                           24
+  Thành phần            Nội dung
+
+  Luồng chính
+                       Bước 1: AuthService tìm account theo email.
+
+                       Bước 2: BCrypt kiểm tra mật khẩu đã băm.
+
+                       Bước 3: Hệ thống sinh refresh token, lưu token cùng
+                                   thời hạn vào IdentityDb.
+
+                       Bước 4: JwtGenerator sinh access token chứa claim
+                                   accountId.
+
+                       Bước 5: Client nhận accountId, access token và refresh
+                                   token để gọi API có [Authorize].
+
+                       Bước 6: Khi đăng xuất, client gửi refresh token tới
+                                   /signout; hệ thống revoke token tương ứng.
+  Luồng thay thế        Nếu quên mật khẩu, client gọi
+                        /reset‐password‐request, xác thực OTP reset
+
+                        rồi gọi /reset‐password.
+
+  Hậu điều kiện         Phiên hợp lệ có JWT/refresh token; phiên đăng xuất có
+                        refresh token bị vô hiệu; mật khẩu mới được băm trước
+                        khi lưu.
+
+  Dữ liệu vào/ra        Vào: email/password hoặc refresh token. Ra:
+                        SignInResponse và trạng thái nghiệp vụ.
+
+  Ngoại lệ              Sai thông tin đăng nhập, tài khoản không hợp lệ, to-
+                        ken không tồn tại/đã hết hạn, OTP reset sai hoặc lỗi
+                        database.
+
+  Quy tắc bảo mật       Không ghi mật khẩu, JWT secret, email credential hoặc
+                        refresh token thật vào log và báo cáo.
+
+
+6.5.3 UC-03 – Quản lý địa chỉ khách hàng
+
+
+
+
+                                         25
+                 Bảng 6.4. Đặc tả UC-03 – Quản lý địa chỉ khách hàng
+
+Thành phần               Nội dung
+
+Mã use case              UC-03
+
+Tên use case             Quản lý địa chỉ nhận hàng
+
+Tác nhân chính           Khách hàng
+
+Mục tiêu                 Quản lý các địa chỉ thuộc tài khoản và bảo đảm có tối đa
+                         một địa chỉ mặc định.
+
+Tiền điều kiện           Có JWT hợp lệ chứa claim accountId.
+
+Kích hoạt                Client gọi nhóm endpoint /api/customer‐addresses.
+
+Luồng chính
+                        Bước 1: Controller lấy accountId từ JWT, không nhận
+                                  accountId tùy ý từ request body.
+
+                        Bước 2: Khách hàng tạo địa chỉ gồm người nhận, số
+                                  điện thoại, tỉnh, quận/huyện, phường/xã và địa
+                                  chỉ đường.
+
+                        Bước 3: Nếu đây là địa chỉ đầu tiên, service đặt địa chỉ
+                                  làm mặc định.
+
+                        Bước 4: Khách hàng có thể xem danh sách/chi tiết, cập
+                                  nhật hoặc gọi PUT /{id}/default.
+
+                        Bước 5: Khi đổi mặc định, hệ thống bỏ cờ mặc định cũ
+                                  trước khi bật địa chỉ mới.
+
+                        Bước 6: Khi xóa địa chỉ mặc định, service chọn địa chỉ
+                                  còn lại mới nhất làm mặc định nếu có.
+Luồng thay thế           Nếu id không thuộc account hiện tại, hệ thống từ chối để
+                         tránh truy cập chéo tài khoản.
+
+Hậu điều kiện            Dữ liệu CustomerAddress nhất quán với account; tối đa
+                         một địa chỉ mặc định.
+
+
+                                         26
+  Thành phần           Nội dung
+
+  API liên quan        GET/POST /api/customer‐addresses;
+
+                       GET/PUT/DELETE /{id}; PUT /{id}/default.
+
+  Ngoại lệ             JWT thiếu accountId, địa chỉ không tồn tại, dữ liệu
+                       người nhận thiếu hoặc lỗi lưu IdentityDb.
+
+
+6.5.4 UC-04 – Quản lý danh mục
+
+
+                   Bảng 6.5. Đặc tả UC-04 – Quản lý danh mục
+
+  Thành phần           Nội dung
+
+  Mã use case          UC-04
+
+  Tên use case         Quản lý danh mục sản phẩm
+
+  Tác nhân chính       Quản trị viên
+
+  Mục tiêu             Tạo, xem, cập nhật và xóa category trong MongoDB;
+                       giữ dữ liệu category trên product nhất quán.
+
+  Tiền điều kiện       MongoDB khả dụng; theo thiết kế, actor có quyền quản
+                       trị.
+
+  Kích hoạt            Client gọi nhóm endpoint /api/Category.
+
+
+
+
+                                       27
+  Thành phần            Nội dung
+
+  Luồng chính
+                       Bước 1: CategoryController nhận DTO và gọi Category-
+                                 Service.
+
+                       Bước 2: Service kiểm tra name, description và category
+                                 liên quan.
+
+                       Bước 3: Repository đọc/ghi collection Categories trong
+                                 MongoDB.
+
+                       Bước 4: Với truy vấn, service ưu tiên Redis theo Cache-
+                                 Aside; khi ghi, cache danh sách/chi tiết bị vô
+                                 hiệu.
+
+                       Bước 5: Khi tên category đổi, service cập nhật Catego-
+                                 ryName của các product liên quan.
+
+                       Bước 6: Trả ApiResponse thống nhất cho client.
+  Luồng thay thế        Cache hit thì trả DTO từ Redis; id không tồn tại thì trả
+                        404; xóa category có liên kết cần tuân theo logic service
+                        hiện hành.
+
+  Hậu điều kiện         Category và các snapshot CategoryName liên quan được
+                        cập nhật; cache không giữ dữ liệu cũ.
+
+  API liên quan         GET/POST /api/Category; GET/PUT/DELETE
+
+                        /api/Category/{id}.
+
+  Khoảng trống hiện tại Controller chưa gắn [Authorize] hoặc role Admin; đây
+                        là phân quyền cần bổ sung trước khi triển khai thật.
+
+
+6.5.5 UC-05 – Quản lý sản phẩm
+
+
+
+
+                                         28
+                 Bảng 6.6. Đặc tả UC-05 – Quản lý sản phẩm
+
+Thành phần           Nội dung
+
+Mã use case          UC-05
+
+Tên use case         Quản lý sản phẩm
+
+Tác nhân chính       Quản trị viên
+
+Tác nhân phụ         CatalogService, WarehouseService, RabbitMQ, Redis
+
+Mục tiêu             CRUD product; lưu category snapshot; đồng bộ tên sản
+                     phẩm sang inventory khi tên thay đổi.
+
+Tiền điều kiện       Category được tham chiếu phải tồn tại;
+                     name/description/categoryId hợp lệ và price lớn hơn 0.
+
+Kích hoạt            Client gọi nhóm endpoint /api/Product.
+
+Luồng chính
+                    Bước 1: ProductController chuyển DTO cho ProductSer-
+                              vice.
+
+                    Bước 2: Service kiểm tra category, map DTO thành
+                              Product và lưu MongoDB.
+
+                    Bước 3: Cache all_products và product_{id} được
+                              vô hiệu sau thao tác ghi.
+
+                    Bước 4: Khi cập nhật làm thay đổi ProductName, Cata-
+                              logService publish UpdateProductEvent.
+
+                    Bước 5: WarehouseService nhận event và cập nhật Pro-
+                              ductName tại các inventory có cùng ProductId.
+
+                    Bước 6: Client nhận product DTO hoặc response lỗi
+                              chuẩn hóa.
+Luồng thay thế       Truy vấn có cache hit trả ngay từ Redis; category không
+                     tồn tại hoặc product id sai thì trả lỗi.
+
+
+
+
+                                      29
+  Thành phần            Nội dung
+
+  Hậu điều kiện         Product trong MongoDB và snapshot tên tại Ware-
+                        houseDb hội tụ theo event; cache cũ bị loại bỏ.
+
+  Dữ liệu vào/ra        Name, description, price, categoryId, imageUrl, specifi-
+                        cations; đầu ra ProductDTO/ApiResponse.
+
+  Khoảng trống hiện tại ProductController chưa bắt buộc JWT/role; việc đồng
+                        bộ qua event là eventual consistency, không tức thời.
+
+
+6.5.6 UC-06 – Quản lý kho
+
+
+                      Bảng 6.7. Đặc tả UC-06 – Quản lý kho
+
+  Thành phần            Nội dung
+
+  Mã use case           UC-06
+
+  Tên use case          Quản lý kho
+
+  Tác nhân chính        Nhân viên kho
+
+  Mục tiêu              CRUD warehouse và truy vấn chi tiết tồn
+                        kho/reservation theo ranh giới WarehouseService.
+
+  Tiền điều kiện        PostgreSQL và WarehouseService khả dụng; tên kho tối
+                        thiểu 3 ký tự, địa chỉ không rỗng, capacity lớn hơn 0.
+
+  Kích hoạt             Client gọi /api/Warehouse.
+
+
+
+
+                                        30
+  Thành phần             Nội dung
+
+  Luồng chính
+                       Bước 1: Controller tạo command/query tương ứng và
+                                 gửi qua MediatR.
+
+                       Bước 2: ValidationBehavior kiểm tra dữ liệu đầu vào;
+                                 LoggingBehavior ghi ngữ cảnh xử lý.
+
+                       Bước 3: Handler thao tác qua IWarehouseUow và repos-
+                                 itory.
+
+                       Bước 4: PostgreSQL lưu Warehouse cùng audit fields;
+                                 Redis cache danh sách/chi tiết được cập nhật
+                                 hoặc vô hiệu.
+
+                       Bước 5: Query map entity/inventory thành Warehouse-
+                                 DTO và trả response.
+  Luồng thay thế         Cache hit trả dữ liệu không cần query PostgreSQL; kho
+                         không tồn tại hoặc không thể xóa do ràng buộc thì trả
+                         lỗi.
+
+  Hậu điều kiện          WarehouseDb phản ánh thay đổi và cache liên quan
+                         không còn stale.
+
+  API liên quan          GET/POST /api/Warehouse; GET/PUT/DELETE
+
+                         /api/Warehouse/{id}.
+
+  Khoảng trống hiện tại WarehouseController có cấu hình JWT ở service nhưng
+                         chưa gắn [Authorize] hoặc policy cho từng action.
+
+
+6.5.7 UC-07 – Nhập kho
+
+
+                         Bảng 6.8. Đặc tả UC-07 – Nhập kho
+
+  Thành phần             Nội dung
+
+  Mã use case            UC-07
+
+
+
+                                          31
+Thành phần        Nội dung
+
+Tên use case      Nhập kho
+
+Tác nhân chính    Nhân viên kho
+
+Tác nhân phụ      CatalogService, Redis, PostgreSQL
+
+Mục tiêu          Tạo inventory mới hoặc tăng Quantity cho sản phẩm đã
+                  có trong kho.
+
+Tiền điều kiện    Warehouse và Product tồn tại; quantity lớn hơn 0; sức
+                  chứa của kho còn đủ.
+
+Kích hoạt         POST /api/Warehouse/{warehouseId}/inventory.
+
+Luồng chính
+                 Bước 1: Controller gán warehouseId từ route vào
+                          AddInventoryCommand.
+
+                 Bước 2: Validator kiểm tra productId và quantity.
+
+                 Bước 3: Handler tải kho và inventory hiện có, kiểm tra
+                          capacity.
+
+                 Bước 4: CatalogClient gọi Product API để xác minh sản
+                          phẩm và lấy ProductName.
+
+                 Bước 5: Nếu inventory đã có, tăng Quantity; nếu chưa
+                          có, tạo Inventory mới.
+
+                 Bước 6: Lưu PostgreSQL, dispatch domain event và vô
+                          hiệu cache warehouse.
+Luồng thay thế    Product không tồn tại, kho không tồn tại hoặc vượt ca-
+                  pacity thì không thay đổi tồn kho.
+
+Hậu điều kiện     Quantity tăng đúng số lượng; ReservedQuantity không
+                  bị thay đổi.
+
+Dữ liệu vào/ra    warehouseId, productId, quantity; đầu ra
+                  ApiResponse<bool>.
+
+
+
+                                  32
+  Thành phần            Nội dung
+
+  Ngoại lệ              CatalogService không phản hồi, lỗi DB, dữ liệu không
+                        hợp lệ hoặc vi phạm capacity.
+
+
+6.5.8 UC-08 – Xuất kho trực tiếp
+
+
+                    Bảng 6.9. Đặc tả UC-08 – Xuất kho trực tiếp
+
+  Thành phần            Nội dung
+
+  Mã use case           UC-08
+
+  Tên use case          Xuất kho trực tiếp
+
+  Tác nhân chính        Nhân viên kho
+
+  Mục tiêu              Giảm Quantity cho nghiệp vụ xuất không gắn với order
+                        mà không lấy vào phần hàng đang reserved.
+
+  Tiền điều kiện        Warehouse/inventory tồn tại; quantity xuất lớn hơn 0;
+                        Quantity − ReservedQuantity đủ đáp ứng.
+
+  Kích hoạt             POST /api/Warehouse/{warehouseId}/stock‐out.
+
+  Luồng chính
+                       Bước 1: Controller tạo DirectStockOutCommand với
+                                 warehouseId từ route.
+
+                       Bước 2: Validator kiểm tra productId và quantity.
+
+                       Bước 3: Handler tải inventory và tính AvailableStock.
+
+                       Bước 4: Nếu đủ, giảm Quantity đúng số lượng xuất và
+                                 lưu lý do nghiệp vụ.
+
+                       Bước 5: Lưu transaction và vô hiệu cache kho.
+  Luồng thay thế        Nếu available stock thiếu, handler trả lỗi và không dùng
+                        phần ReservedQuantity.
+
+
+
+
+                                        33
+  Thành phần              Nội dung
+
+  Hậu điều kiện           Quantity giảm; ReservedQuantity giữ nguyên; invariant
+                          Quantity ≥ ReservedQuantity được duy trì.
+
+  Ngoại lệ                Kho/sản phẩm không tồn tại, số lượng không hợp lệ,
+                          concurrency conflict hoặc lỗi lưu DB.
+
+  Phân biệt nghiệp vụ     confirm‐out dùng để chốt xuất phần đã giữ cho order;
+
+                          stock‐out là xuất trực tiếp ngoài order.
+
+
+6.5.9 UC-09 – Chuyển kho
+
+
+                        Bảng 6.10. Đặc tả UC-09 – Chuyển kho
+
+  Thành phần              Nội dung
+
+  Mã use case             UC-09
+
+  Tên use case            Chuyển tồn kho giữa hai kho
+
+  Tác nhân chính          Nhân viên kho
+
+  Mục tiêu                Di chuyển một lượng sản phẩm khả dụng từ kho nguồn
+                          sang kho đích.
+
+  Tiền điều kiện          Hai kho tồn tại và khác nhau; kho nguồn đủ available
+                          stock; kho đích đủ capacity; quantity lớn hơn 0.
+
+  Kích hoạt               POST /api/Warehouse/{warehouseId}/transfer.
+
+
+
+
+                                           34
+  Thành phần          Nội dung
+
+  Luồng chính
+                     Bước 1: Controller dùng warehouseId trên route làm
+                               FromWarehouseId và nhận ToWarehouseId
+                               trong body.
+
+                     Bước 2: Handler tải kho nguồn, kho đích và inventory
+                               sản phẩm.
+
+                     Bước 3: Kiểm tra Quantity − ReservedQuantity của
+                               kho nguồn và capacity kho đích.
+
+                     Bước 4: Giảm Quantity tại nguồn.
+
+                     Bước 5: Tăng inventory đích hoặc tạo inventory mới với
+                               cùng ProductId/ProductName.
+
+                     Bước 6: Lưu các thay đổi và vô hiệu cache của cả hai
+                               kho.
+  Luồng thay thế      Không đủ tồn khả dụng, trùng kho nguồn/đích hoặc
+                      thiếu capacity thì rollback/không ghi thay đổi.
+
+  Hậu điều kiện       Tổng Quantity toàn hệ thống không đổi; phân bố tồn
+                      kho giữa hai kho thay đổi; reservation tại nguồn không
+                      bị lấy đi.
+
+  Ngoại lệ            Concurrency conflict, kho hoặc inventory không tồn tại,
+                      dữ liệu đầu vào sai, lỗi database.
+
+
+6.5.10 UC-10 – Tạo đơn hàng
+
+
+                    Bảng 6.11. Đặc tả UC-10 – Tạo đơn hàng
+
+  Thành phần          Nội dung
+
+  Mã use case         UC-10
+
+  Tên use case        Tạo đơn hàng và khởi động saga
+
+
+
+                                      35
+Thành phần       Nội dung
+
+Tác nhân chính   Khách hàng
+
+Tác nhân phụ     OrderService, Order Saga, WarehouseService, Rab-
+                 bitMQ, ZaloPay
+
+Mục tiêu         Lưu order/items, khởi động workflow giữ kho và tạo
+                 payment link nếu phương thức là ZaloPay.
+
+Tiền điều kiện   JWT có accountId; danh sách items không rỗng; thông
+                 tin nhận hàng và giá/số lượng do client gửi có cấu trúc
+                 hợp lệ.
+
+Kích hoạt        POST /api/Order.
+
+
+
+
+                                36
+Thành phần        Nội dung
+
+Luồng chính
+                 Bước 1: OrderController lấy accountId từ JWT và gửi
+                          CreateOrderCommand qua MediatR.
+
+                 Bước 2: Handler mở transaction, tạo Order trạng thái
+                          Pending và các OrderItem; TotalAmount là tổng
+                          Quantity nhân UnitPrice.
+
+                 Bước 3: Commit OrderDb rồi publish
+                          OrderSubmittedEvent chứa OrderId, Ac-
+
+                          countId, TotalAmount và items.
+
+                 Bước 4: Saga tạo OrderState, chuyển sang Allocating-
+                          Stock và publish AllocateOrderCommand.
+
+                 Bước 5: WarehouseService phân bổ từng sản phẩm qua
+                          một hoặc nhiều kho, tăng ReservedQuantity và
+                          tạo StockReservation.
+
+                 Bước 6: WarehouseService publish
+                          InventoryAllocatedEvent; saga chuyển
+
+                          AwaitingPayment hoặc Completed logic nếu
+                          payment đến trước.
+
+                 Bước 7: Nếu PaymentMethod là ZaloPay, PaymentSer-
+                          vice tạo payment pending và trả payment URL.
+Luồng thay thế    Thiếu hàng/concurrency gây
+                  InventoryAllocationFailedEvent; saga cập
+
+                  nhật order Failed. Payment đến trước stock thì saga đặt
+                  IsPaid=true và chờ kết quả allocation.
+
+Hậu điều kiện     Order/items tồn tại; saga có state; tồn kho được giữ hoặc
+                  order chuyển Failed; payment link có thể được trả về.
+
+
+
+
+                                 37
+  Thành phần              Nội dung
+
+  Ngoại lệ                Items rỗng, lỗi OrderDb, RabbitMQ không khả dụng,
+                          thiếu hàng, concurrency conflict, ZaloPay tạo link thất
+                          bại.
+
+  Rủi ro hiện tại         Handler tin ProductName và UnitPrice từ client; pro-
+                          duction nên lấy snapshot giá/tên từ CatalogService hoặc
+                          signed cart để chống sửa giá.
+
+
+6.5.11 UC-11 – Thanh toán đơn hàng
+
+
+                    Bảng 6.12. Đặc tả UC-11 – Thanh toán đơn hàng
+
+  Thành phần              Nội dung
+
+  Mã use case             UC-11
+
+  Tên use case            Thanh toán, callback và thử lại payment
+
+  Tác nhân chính          Khách hàng
+
+  Tác nhân phụ            ZaloPay, OrderService, Order Saga
+
+  Mục tiêu                Tạo payment link, xử lý callback theo TransactionId và
+                          thông báo PaymentSuccess cho saga.
+
+  Tiền điều kiện          Order tồn tại; PaymentMethod là ZaloPay; với retry,
+                          order thuộc account và đang Pending/AwaitingPayment.
+
+  Kích hoạt               Tạo order ZaloPay, gọi POST
+                          /api/Order/{id}/retry‐payment, hoặc Zalo-
+
+                          Pay gọi POST /api/Payment/callback.
+
+
+
+
+                                         38
+Thành phần         Nội dung
+
+Luồng chính
+                  Bước 1: PaymentService gửi yêu cầu tạo giao dịch
+                            sandbox và lưu Payment trạng thái Pending.
+
+                  Bước 2: Client mở payment URL và hoàn tất giao dịch.
+
+                  Bước 3: ZaloPay gửi callback gồm data và MAC.
+
+                  Bước 4: Handler tính HMAC, parse app_trans_id và
+                            tìm Payment.
+
+                  Bước 5: Nếu Payment chưa xử lý, handler cập nhật
+                            Payment Completed và Order Paid trong trans-
+                            action.
+
+                  Bước 6: Sau commit, handler publish
+                            PaymentSuccessEvent.
+
+                  Bước 7: Saga đặt IsPaid; nếu stock đã được giữ thì
+                            chuyển Completed logic và cập nhật trạng thái
+                            order Paid.
+Luồng thay thế     Callback lặp trên payment Completed trả success theo
+                   nguyên tắc idempotent. Nếu order đã Failed/Cancelled,
+                   payment được đánh dấu RefundNeeded.
+
+Hậu điều kiện      Payment/Order phản ánh kết quả; saga nhận event thanh
+                   toán thành công hoặc payment được đánh dấu cần hoàn
+                   tiền.
+
+Ngoại lệ           Payment không tồn tại, callback không parse được, Za-
+                   loPay lỗi, transaction lỗi hoặc trạng thái order không
+                   cho retry.
+
+Rủi ro hiện tại    Code đang ghi cảnh báo nhưng bỏ qua MAC sai ở sand-
+                   box; bắt buộc bật kiểm tra MAC nghiêm ngặt ở produc-
+                   tion. Endpoint mock-payment chỉ phục vụ kiểm thử.
+
+
+
+                                  39
+6.5.12 UC-12 – Hủy đơn hàng
+
+
+                   Bảng 6.13. Đặc tả UC-12 – Hủy đơn hàng
+
+  Thành phần          Nội dung
+
+  Mã use case         UC-12
+
+  Tên use case        Hủy đơn hàng và bù trừ tồn kho
+
+  Tác nhân chính      Khách hàng
+
+  Tác nhân phụ        Order Saga, WarehouseService, RabbitMQ
+
+  Mục tiêu            Hủy order thuộc tài khoản hiện tại và nhả mọi Stock-
+                      Reservation đã tạo.
+
+  Tiền điều kiện      Order tồn tại, thuộc account trong JWT và chưa Com-
+                      pleted/Cancelled/Failed.
+
+  Kích hoạt           POST /api/Order/{id}/cancel.
+
+  Luồng chính
+                     Bước 1: Controller lấy accountId từ JWT và gửi Can-
+                              celOrderCommand.
+
+                     Bước 2: Handler kiểm tra ownership và trạng thái hiện
+                              tại.
+
+                     Bước 3: Handler publish OrderCancelledEvent để
+                              saga thực hiện compensation.
+
+                     Bước 4: Nếu saga đã ghi nhận stock allocated, saga
+                              publish ReleaseOrderStockCommand.
+
+                     Bước 5: WarehouseService tìm toàn bộ reservation theo
+                              OrderId, giảm ReservedQuantity đúng kho/sản
+                              phẩm và xóa reservation.
+
+                     Bước 6: Saga gửi command cập nhật trạng thái Can-
+                              celled; consumer ghi thay đổi vào OrderDb.
+
+
+
+                                     40
+  Thành phần              Nội dung
+
+  Luồng thay thế          Hủy trước khi allocation hoàn tất không cần release;
+                          release lặp khi không còn reservation vẫn trả success để
+                          bảo đảm idempotent.
+
+  Hậu điều kiện           Order có trạng thái Cancelled; reservation bị xóa và tồn
+                          khả dụng được hoàn lại nếu trước đó đã giữ.
+
+  Ngoại lệ                Sai ownership, trạng thái không cho hủy, saga
+                          chưa tồn tại, lỗi RabbitMQ hoặc lỗi cập nhật Ware-
+                          houseDb/OrderDb.
+
+  Quy tắc                 Không giảm Quantity khi nhả giữ; chỉ giảm Re-
+                          servedQuantity.
+
+
+6.5.13 UC-13 – Theo dõi health và log
+
+
+                   Bảng 6.14. Đặc tả UC-13 – Theo dõi health và log
+
+  Thành phần              Nội dung
+
+  Mã use case             UC-13
+
+  Tên use case            Theo dõi health, queue và log phân tán
+
+  Tác nhân chính          Dev/Admin vận hành
+
+  Tác nhân phụ            ApiGateway, HealthChecks UI, RabbitMQ Manage-
+                          ment, Seq
+
+  Mục tiêu                Phát hiện thành phần lỗi và lần theo một re-
+                          quest/message xuyên suốt các service.
+
+  Tiền điều kiện          Các container hạ tầng đã chạy; endpoint quản trị chỉ
+                          được mở trong môi trường phù hợp.
+
+  Kích hoạt               Truy cập /health, /healthchecks‐ui, RabbitMQ UI
+                          hoặc Seq UI.
+
+
+
+                                         41
+  Thành phần             Nội dung
+
+  Luồng chính
+                        Bước 1: ApiGateway thực hiện health check đến Rab-
+                                 bitMQ, Redis, MongoDB, PostgreSQL và hai
+                                 SQL Server.
+
+                        Bước 2: HealthChecks UI hiển thị trạng thái tổng hợp
+                                 theo chu kỳ.
+
+                        Bước 3: Người vận hành xem queue/exchange và số
+                                 message pending/retry tại RabbitMQ UI.
+
+                        Bước 4: Người vận hành tìm log trong Seq theo Correla-
+                                 tionId hoặc OrderId.
+
+                        Bước 5: CorrelationIdMiddleware và filter MassTransit
+                                 truyền cùng định danh qua HTTP/message bus.
+
+                        Bước 6: Từ chuỗi log, người vận hành xác định bước
+                                 lỗi: gateway, handler, consumer, saga, database
+                                 hoặc payment.
+  Luồng thay thế         Nếu gateway không hoạt động, kiểm tra trực tiếp
+                         health/Swagger của từng service và trạng thái container.
+
+  Hậu điều kiện          Sự cố được khoanh vùng, có log/correlation id hỗ trợ
+                         điều tra; không thay đổi dữ liệu nghiệp vụ.
+
+  Ngoại lệ               Seq/RabbitMQ UI không truy cập được, log thiếu corre-
+                         lation id, credential quản trị sai hoặc health check time-
+                         out.
+
+  Bảo mật                Không công khai UI quản trị, connection string hay cre-
+                         dential; áp dụng authentication/network policy khi triển
+                         khai ngoài local.
+
+
+6.6 Ma trận actor, quyền và hiện trạng cài đặt
+
+
+
+                                        42
+            Bảng 6.15. Đối chiếu actor nghiệp vụ với bảo vệ endpoint hiện tại
+
+Nhóm chức          Actor dự kiến                Bảo vệ hiện      Khuyến nghị
+năng                                            tại
+
+Auth signup/
+                   Khách hàng                   Public theo      Rate limit, khóa tạm
+signin/OTP
+                                                thiết kế         sau nhiều lần sai, au-
+                                                                 dit OTP.
+
+Customer ad-       Khách hàng sở hữu dữ         [Authorize],     Giữ ownership check
+dresses            liệu                         lấy accountId    và thêm validation số
+                                                từ JWT           điện thoại/địa chỉ.
+
+Order
+create/            Khách hàng sở hữu            [Authorize];     Bổ sung ownership
+cancel/retry       đơn                          cả ba thao tác   cho GetById/history
+                                                kiểm tra ac-     và policy riêng cho
+                                                countId          GetAll/update status.
+
+Catalog CRUD       Quản trị viên                Chưa có          Thêm role/policy Ad-
+                                                [Authorize]      min và tách endpoint
+                                                                 đọc public khỏi end-
+                                                                 point ghi.
+
+Warehouse
+CRUD/              Nhân viên kho                Controller       Thêm role Ware-
+inventory                                       chưa gắn         houseStaff/Admin;
+                                                [Authorize]      không public allo-
+                                                                 cate/release nội bộ.
+
+Payment call-      ZaloPay                      Public call-     Xác minh MAC
+back                                            back; MAC        nghiêm ngặt, giới
+                                                bị bypass ở      hạn nguồn và chống
+                                                sandbox          replay ở production.
+
+
+
+
+                                           43
+ Nhóm chức          Actor dự kiến             Bảo vệ hiện     Khuyến nghị
+ năng                                         tại
+
+ Health/
+                    Dev/Admin                 Phù hợp local   Bảo vệ bằng network
+ management UI
+                                                              policy/authentication
+                                                              khi deploy.
+
+
+6.7 Nhận xét về tính đầy đủ của Use Case
+
+Mười ba use case bao phủ các endpoint và workflow chính đang có trong repository. Các
+command kỹ thuật dùng để giữ/nhả tồn kho, outbox dispatcher và consumer cập nhật
+trạng thái không được tách thành use case người dùng độc lập; chúng được mô tả như
+bước bao gồm hoặc hành động bù trừ của UC-10 đến UC-12. Cách phân rã này giữ sơ
+đồ ở mức nghiệp vụ nhưng vẫn truy vết được đến API, handler và message cụ thể.
+
+
+
+
+                                         44
+                                   Chương 7:
+  ỨNG DỤNG MICROSERVICES TRONG HỆ THỐNG
+
+7.1 Lý do chọn feature Order
+
+Order là feature thể hiện rõ nhất đặc trưng microservices: dữ liệu đơn/thanh toán thuộc
+OrderService, tồn kho/reservation thuộc WarehouseService, còn kết quả thanh toán do
+ZaloPay cung cấp. Không service nào được mở transaction trực tiếp trên database của
+service khác. Vì vậy, một order phải được hoàn thành bằng nhiều local transaction, mes-
+sage và hành động bù trừ internal-patterns, internal-gateway.
+
+             1. Client gọi POST /api/Order qua ApiGateway kèm JWT
+
+             2. OrderService commit Order và OrderItems trong OrderDb
+
+             3. Publish OrderSubmittedEvent; Saga tạo state và gửi Allo-
+             cateOrderCommand
+
+             4. WarehouseService tính AvailableStock, tăng ReservedQuan-
+             tity và tạo StockReservation
+
+             5a. Thành công: InventoryAllocatedEvent; 5b. Thất bại: In-
+             ventoryAllocationFailedEvent
+
+             6. Saga cập nhật AwaitingPayment/Paid hoặc Failed bằng Up-
+             dateOrderStatusCommand
+
+             7. ZaloPay callback commit payment rồi publish PaymentSuc-
+             cessEvent
+
+             8. Nếu payment và stock đều thành công, Saga đạt trạng thái
+             Completed; Order có trạng thái Paid
+
+             9. Khi hủy: OrderCancelledEvent → ReleaseOrderStock-
+             Command → Order Cancelled
+
+                    Hình 7.1. Luồng microservices của feature Order
+
+
+7.2 Message contract trong workflow
+
+
+
+                                          45
+                     Bảng 7.1. Event/command của Order saga
+
+Message              Producer          Consumer        Mục đích
+
+OrderSubmitted
+                     CreateOrder       Order saga      Khởi tạo saga theo Or-
+Event
+                     handler                           derId và chuyển sang
+                                                       phân bổ tồn.
+
+AllocateOrder
+                     Order saga        Warehouse       Yêu cầu giữ số lượng
+Command
+                                       consumer        từng ProductId.
+
+InventoryAllocated
+                     Warehouse         Order saga      Xác nhận toàn bộ item đã
+Event
+                     handler                           được giữ.
+
+Inventory
+AllocationFailed     Warehouse         Order saga      Báo thiếu tồn, concur-
+Event                handler                           rency hoặc lỗi xử lý.
+
+PaymentSuccess
+                     Callback/mock     Order saga      Ghi nhận payment
+Event
+                     handler                           thành công, có thể đến
+                                                       trước/sau allocation.
+
+OrderCancelled
+                     Cancel/status     Order saga      Kích hoạt compensation
+Event
+                     handler                           khi hủy.
+
+ReleaseOrderStock
+                     Order saga        Warehouse       Nhả toàn bộ StockReser-
+Command
+                                       consumer        vation theo OrderId.
+
+UpdateOrderStatus
+                     Order saga        Order con-      Cập nhật Order.Status
+Command
+                                       sumer           trong OrderDb.
+
+UpdateProduct
+                     Catalog service   Warehouse       Đồng bộ ProductName
+Event
+                                       consumer        snapshot ở inventory.
+
+
+
+
+                                       46
+7.3 Saga State Machine
+
+
+                                                           Paid trước, sau đó Allocated
+                            PaymentSuccess: IsPaid=true
+
+
+                    OrderSubmitted            Allocated, chưa paid                            Completed
+                                                                                  PaymentSuccess
+          Initial             AllocatingStock              AwaitingPayment
+                                                                                             (Order: Paid)
+                         AllocationFailed                                 OrderCancelled + release
+                                                OrderCancelled
+
+
+                                     Failed                      Cancelled
+
+                      Hình 7.2. State machine đang được cài đặt cho Order saga
+
+
+State của saga và status của entity Order là hai khái niệm khác nhau. Saga có
+AllocatingStock, AwaitingPayment, Completed, Failed, Cancelled; khi saga đạt
+
+Completed, code hiện publish trạng thái Order là Paid, không phải chuỗi Completed.
+
+Hai flag IsPaid và IsStockAllocated giải quyết race condition:
+
+    • Allocation đến trước: saga chuyển AwaitingPayment, chờ PaymentSuccess.
+
+    • Payment đến trước: saga vẫn ở AllocatingStock nhưng đặt IsPaid=true; khi In-
+          ventoryAllocated đến, saga chuyển thẳng Completed và cập nhật Order Paid.
+
+    • Allocation thất bại: saga chuyển Failed và gửi lý do qua UpdateOrderStatusCom-
+          mand.
+
+    • Hủy sau allocation: saga gửi ReleaseOrderStockCommand trước/đồng thời với
+          cập nhật Cancelled.
+
+7.4 Transactional Outbox
+
+WarehouseService đăng ký EF Outbox với WarehouseDbContext trên PostgreSQL và
+dùng UseBusOutbox(). DbContext có các bảng InboxState, OutboxMessage và Out-
+boxState. Mục tiêu là gắn business changes và message cần publish vào cùng local trans-
+action:
+
+   1. Handler thay đổi Inventory và StockReservation.
+
+   2. Lệnh publish được MassTransit ghi vào outbox của cùng DbContext.
+
+
+                                                          47
+   3. SaveChanges commit business row và outbox row.
+
+   4. Dispatcher gửi message đến RabbitMQ sau commit; nếu process dừng, row vẫn
+      còn để gửi lại.
+
+      Outbox giảm dual-write failure nhưng không biến nhiều database thành một trans-
+action. Consumer vẫn phải chấp nhận message có thể bị giao lại.
+
+7.5 Inbox và idempotency
+
+WarehouseDbContext đã khai báo entity cho InboxState, nhưng bằng chứng mạnh nhất
+trong cấu hình hiện tại là bus outbox. Không nên khẳng định mọi consumer đã có chính
+sách inbox hoàn chỉnh nếu chưa cấu hình consumer outbox/duplicate detection cụ thể.
+Idempotency ở mức nghiệp vụ hiện thấy rõ tại:
+
+    • ReleaseOrderCommandHandler trả success khi không còn reservation, nên re-
+      lease lặp không tiếp tục giảm ReservedQuantity.
+
+    • Payment callback trả success nếu Payment đã Completed, tránh publish/lưu lại
+      cùng kết quả.
+
+    • Saga correlate mọi event theo OrderId để gom đúng workflow.
+
+      AllocateOrder cần cơ chế chống lặp mạnh hơn theo OrderId/message id, vì nhận
+cùng command hai lần trước khi có duplicate detection đầy đủ có thể tạo reservation lặp.
+Đây là hạng mục cần test tích hợp với RabbitMQ và database thật.
+
+7.6 CQRS và Service Layer
+
+WarehouseService và OrderService dùng MediatR cho command/query phức tạp; con-
+troller/consumer chỉ tạo request, handler giữ logic transaction. IdentityService và Cata-
+logService dùng Service Layer vì use case chủ yếu tuyến tính/CRUD. Sự khác biệt này
+giảm số class không cần thiết mà vẫn giữ controller mỏng.
+
+7.7 Cache-Aside và eventual consistency
+
+Catalog/Warehouse query Redis trước, đọc database khi cache miss và đặt TTL; cre-
+ate/update/delete vô hiệu key liên quan. ProductName được denormalize sang Inventory
+
+                                           48
+để hiển thị mà không phải gọi Catalog cho mọi query. Khi đổi tên, UpdateProductEvent
+làm dữ liệu hội tụ. Nếu consumer lỗi lâu dài, snapshot có thể stale, vì vậy production cần
+retry/dead-letter và reconciliation job.
+
+7.8 Luồng thành công
+
+       1. Client đăng nhập và nhận JWT có accountId.
+
+       2. Client tạo order qua Gateway; OrderService commit Order/OrderItems.
+
+       3. OrderSubmittedEvent khởi tạo saga và AllocateOrderCommand.
+
+       4. WarehouseService xếp inventory theo available stock giảm dần, có thể chia một
+         item qua nhiều kho.
+
+       5. Handler tăng ReservedQuantity, tạo StockReservation và phát InventoryAllocat-
+         edEvent.
+
+       6. Saga chuyển AwaitingPayment nếu chưa paid.
+
+       7. ZaloPay callback commit Payment Completed/Order Paid rồi phát PaymentSuc-
+         cessEvent.
+
+       8. Saga chuyển Completed logic và phát UpdateOrderStatusCommand(Paid).
+
+7.9 Luồng lỗi và bù trừ
+
+7.9.1 Thiếu hàng hoặc concurrency conflict
+
+Handler clear tracker, phát InventoryAllocationFailedEvent với reason và trả response
+400/409/500 phù hợp. Saga chuyển Failed. Nếu payment cũ vẫn được thực hiện sau đó,
+callback đánh dấu Payment RefundNeeded; quy trình hoàn tiền tự động chưa được cài
+đặt.
+
+7.9.2 Hủy sau khi giữ hàng
+
+OrderCancelledEvent làm saga phát ReleaseOrderStockCommand. WarehouseService
+tìm tất cả reservation theo OrderId, giảm ReservedQuantity và xóa từng biên lai. Quantity
+không thay đổi vì hàng mới chỉ được giữ, chưa xuất vật lý.
+
+
+
+                                            49
+7.9.3 Message hoặc service tạm thời lỗi
+
+Eventual consistency cho phép trạng thái trung gian tồn tại trong một khoảng thời gian.
+Người vận hành dùng OrderState, queue RabbitMQ và log theo CorrelationId để phân
+biệt message đang chờ, consumer lỗi hay saga chưa nhận đủ hai điều kiện payment/stock.
+
+7.10 Đánh giá pattern
+
+
+                    Bảng 7.2. Ưu điểm, chi phí và kiểm soát cần thiết
+
+ Khía cạnh          Đánh giá trong project
+ Ranh giới nghiệp   Order không ghi WarehouseDb; Warehouse giữ invariant tồn kho;
+ vụ                 service có thể thay đổi schema độc lập hơn.
+ Độ tin cậy         Saga/Outbox và idempotent release/callback giảm một số failure
+                    mode; duplicate allocation vẫn cần hardening.
+ Khả năng mở rộng   Có thể scale service/consumer độc lập, nhưng phải quản lý ordering,
+                    concurrency và pressure trên broker/database.
+ Độ phức tạp        Nhiều trạng thái trung gian, database và tool vận hành; debug cần
+                    correlation id và hiểu message flow.
+ Bảo mật            Gateway/JWT tạo nền tảng, nhưng Catalog/Warehouse role policy và
+                    payment callback production chưa hoàn thiện.
+
+
+
+
+                                           50
+                                          Chương 8:
+                         THIẾT KẾ DỮ LIỆU VÀ API
+
+8.1 Nguyên tắc sở hữu dữ liệu
+
+
+                         Bảng 8.1. Data ownership và dữ liệu tham chiếu
+
+ Service                Entity chính                    Quy tắc sở hữu
+ IdentityService        Account, OTP, Refresh-          Chỉ Identity ghi IdentityDb; service khác
+                        Token, CustomerAddress          chỉ dùng AccountId từ JWT/event.
+ CatalogService         Product, Category               Nguồn đúng của mô tả/giá/category;
+                                                        ProductName ở service khác là snapshot.
+ WarehouseService       Warehouse, Inventory,           Sở hữu Quantity, ReservedQuantity và
+                        StockReservation                phân bổ tồn theo kho.
+ OrderService           Order, OrderItem, Pay-          Sở hữu vòng đời order/payment và
+                        ment, OrderState                state/flag của saga.
+
+
+8.2 Mô hình dữ liệu khái niệm
+
+
+   IdentityDb      AccountId    OrderDb           1–n                  ProductId/snapshot   CatalogDb
+                                                           OrderItem
+    Account                      Order                                                       Product
+     1–n                            1–1     OrderId                                              n–1
+
+
+CustomerAddress                 Payment                   WarehouseDb                       Category
+                                                                                             Inventory
+                                                        StockReservation
+                                                                                                  n–1
+
+
+                                                                                             Warehouse
+
+
+
+           Hình 8.1. Mô hình dữ liệu khái niệm rút gọn và tham chiếu xuyên service
+
+
+Đường liền trong Hình 8.1 là quan hệ nằm trong cùng database; đường nét đứt chỉ là
+tham chiếu logic bằng chuỗi id/snapshot. Không có foreign key từ OrderDb sang Identi-
+tyDb/CatalogDb hoặc từ WarehouseDb sang OrderDb.
+
+8.3 Entity và invariant quan trọng
+
+
+                                                  51
+                Bảng 8.2. Entity, thuộc tính chính và invariant
+
+Entity        Thuộc tính chính              Invariant/ý nghĩa
+
+Account       Username, FullName,           Password lưu dạng hash; Email định
+              Email, Password, Role,        danh đăng nhập; account liên kết
+              Status                        OTP/token/address.
+
+Customer-
+              AccountId, Receiver-          Địa chỉ phải thuộc đúng account; tối
+Address
+              Name/Phone, Province,         đa một địa chỉ mặc định.
+              District, Ward, Stree-
+              tAddress, IsDefault
+
+Product       Name, Price, Catego-          Price dương; CategoryId hợp lệ;
+              ryId/Name, ImageUrl,          Specifications là map linh hoạt trong
+              Specifications                MongoDB.
+
+Warehouse     Name, Address, Capac-         Capacity dương; chứa tập Inventory.
+              ity, Status
+
+Inventory     ProductId/Name, Ware-         0 ≤ ReservedQuantity ≤
+              houseId, Quantity, Re-        Quantity; available bằng hiệu hai
+              servedQuantity                trường; dùng xmin concurrency.
+
+Stock-
+              OrderId, ProductId,           Biên lai giúp nhả đúng số lượng về
+Reservation
+              WarehouseId, Quantity         đúng inventory; một order có nhiều
+                                            reservation.
+
+Order         AccountId, TotalAm-           Tổng tiền hiện tính từ item DTO;
+              ount, Status, Payment-        trạng thái bắt đầu Pending và được
+              Method, thông tin nhận        saga/handler cập nhật.
+              hàng
+
+OrderItem     OrderId, Produc-              Lưu snapshot phục vụ lịch sử; không
+              tId/Name, Quantity,           foreign key đến CatalogDb.
+              UnitPrice
+
+
+                                       52
+ Entity             Thuộc tính chính               Invariant/ý nghĩa
+
+ Payment            OrderId, Method,               Callback tra theo TransactionId; Com-
+                    Amount, TransactionId,         pleted được xử lý idempotent; có
+                    Status                         trạng thái runtime RefundNeeded.
+
+ OrderState         CorrelationId, Cur-            Persist state machine; hai flag xử lý
+                    rentState, OrderId, Is-        trường hợp payment/allocation đến
+                    Paid, IsStockAllocated,        khác thứ tự.
+                    Version
+
+
+8.4 Danh mục API
+
+
+                   Bảng 8.3. API công khai và endpoint nghiệp vụ chính
+
+ Method và path                Service               Bảo vệ         Mục đích
+
+ POST /api/Auth/signup         Identity              Public         Tạo account và OTP.
+
+ POST /api/Auth/signin         Identity              Public         Cấp access/refresh
+                                                                    token.
+
+ POST /api/Auth/verify-        Identity              Public         Xác thực hoặc gửi lại
+ otp, resend-otp                                                    OTP email.
+
+ POST /api/Auth/reset-         Identity              Public         Request, xác thực
+ password-*                                                         OTP và đổi mật
+                                                                    khẩu.
+
+ GET/POST /api/customer-       Identity              JWT            Liệt kê/tạo địa chỉ
+ addresses                                                          của account.
+
+ GET/PUT/DELETE                Identity              JWT            Xem/sửa/xóa địa chỉ
+ /api/customer-                                                     có ownership.
+ addresses/{id}
+
+
+
+
+                                              53
+Method và path           Service          Bảo vệ     Mục đích
+
+PUT /api/customer-       Identity         JWT        Đặt địa chỉ mặc định.
+addresses/{id}/default
+
+GET/POST /api/Category   Catalog          Chưa bắt   Liệt kê/tạo category.
+                                          buộc
+
+GET/PUT/DELETE           Catalog          Chưa bắt   Chi tiết/sửa/xóa cate-
+/api/Category/{id}                        buộc       gory.
+
+GET/POST /api/Product    Catalog          Chưa bắt   Liệt kê/tạo product.
+                                          buộc
+
+GET/PUT/DELETE           Catalog          Chưa bắt   Chi tiết/sửa/xóa
+/api/Product/{id}                         buộc       product.
+
+GET/POST                 Warehouse        Chưa gắn   Liệt kê/tạo ware-
+/api/Warehouse                            action     house.
+
+GET/PUT/DELETE           Warehouse        Chưa gắn   Chi tiết/sửa/xóa
+/api/Warehouse/{id}                       action     warehouse.
+
+POST /api/Warehouse/
+                         Warehouse        Chưa gắn   Nhập/tăng inventory.
+{id}/inventory
+                                          action
+
+POST /api/Warehouse/
+                         Warehouse        Chưa gắn   Xuất tồn khả dụng
+{id}/stock-out
+                                          action     trực tiếp.
+
+POST /api/Warehouse/
+                         Warehouse        Chưa gắn   Chuyển tồn sang kho
+{id}/transfer
+                                          action     đích.
+
+POST /api/Warehouse/
+                         Warehouse        Chưa gắn   Chốt xuất phần đã
+{id}/confirm-out
+                                          action     reserved.
+
+
+
+
+                                     54
+Method và path            Service          Bảo vệ         Mục đích
+
+POST /api/Warehouse/
+allocate-order,           Warehouse        Chưa gắn       Endpoint kỹ thuật
+release-order                              action         giữ/nhả kho; message
+                                                          consumer cũng gọi
+                                                          cùng use case.
+
+GET /api/Warehouse/
+reservations/order/       Warehouse        Chưa gắn       Truy vấn reservation
+{orderId}                                  action         theo order.
+
+POST /api/Order           Order            JWT            Tạo order và khởi
+                                                          động saga.
+
+GET /api/Order, /{id},    Order            JWT            Truy vấn tất cả/chi
+/account                                                  tiết/theo account.
+
+GET                       Order            JWT            Đọc OrderState/saga
+/api/Order/{id}/history                                   history rút gọn.
+
+POST                      Order            JWT +          Hủy order và bù trừ
+/api/Order/{id}/cancel                     owner          kho.
+
+POST /api/Order/
+                          Order            JWT +          Tạo lại ZaloPay link
+{id}/retry-payment
+                                           owner          khi Pending hoặc
+                                                          AwaitingPayment.
+
+PUT /api/Order/{id}/status Order           JWT, chưa      Cập nhật trạng thái
+                                           role           thủ công; cần policy
+                                                          Admin.
+
+POST                      Order            Public call-   Nhận kết quả Zalo-
+/api/Payment/callback                      back           Pay.
+
+
+
+
+                                      55
+    Method và path                Service            Bảo vệ         Mục đích
+
+    POST /api/Payment/
+                                  Order              Chưa bảo       Giả lập thanh toán
+    {orderId}/mock-payment
+                                                     vệ             phục vụ test; không
+                                                                    dùng production.
+
+
+8.5 Khả năng truy cập qua ApiGateway
+
+Gateway hiện map năm nhóm route dành cho Auth, Category, Product, Warehouse và
+Order. Hai nhóm /api/customer‐addresses và /api/Payment chưa được map, vì vậy
+client phải gọi trực tiếp service hoặc bổ sung route. Đây là điểm cấu hình cần hoàn thiện
+để nguyên tắc “một entrypoint” đúng với toàn bộ API.
+
+8.6 Response và xử lý lỗi
+
+Các service dùng ApiResponse<T> với StatusCode, IsSuccess, Message, Data và
+Errors. GlobalException middleware chuyển exception dùng chung thành JSON thống
+
+nhất.
+
+                         Listing 8.1. Ví dụ response wrapper thành công
+{
+    ”statusCode”: 200,
+    ”isSuccess”: true,
+    ”message”: ”Operation completed successfully.”,
+    ”data”: {},
+    ”errors”: null
+}
+
+
+        Các HTTP status chính gồm 200/201 cho thành công, 400 cho dữ liệu/nghiệp vụ
+không hợp lệ, 401 khi thiếu token, 403 khi sai ownership, 404 khi không tìm thấy, 409
+cho conflict/concurrency và 500 cho lỗi hệ thống không xử lý được.
+
+8.7 Rủi ro thiết kế dữ liệu cần khắc phục
+
+      • CreateOrderDTO nhận UnitPrice/ProductName từ client; service nên truy vấn
+        Catalog hoặc dùng cart snapshot được ký để tránh giả mạo giá.
+
+
+                                              56
+• RefundNeeded đang được gán bằng chuỗi nhưng chưa nằm trong PaymentStatus
+ constants; cần chuẩn hóa state/enum và quy trình hoàn tiền.
+
+• Public write endpoint của Catalog/Warehouse và mock-payment cần authorization
+ policy rõ ràng.
+
+• Snapshot ProductName/CategoryName cần cơ chế retry/dead-letter và reconcili-
+ ation khi event cập nhật thất bại lâu dài.
+
+
+
+
+                                      57
+                                  Chương 9:
+              TRIỂN KHAI, CI/CD VÀ VẬN HÀNH
+
+9.1 Mô hình chạy local
+
+File docker‐compose.yaml hiện chỉ khởi tạo bảy thành phần hạ tầng: RabbitMQ, Redis,
+PostgreSQL, MongoDB, hai SQL Server và Seq repo-docker-compose. Nó chưa khai
+báo container cho năm ứng dụng .NET, vì vậy không nên mô tả docker compose up là
+khởi động toàn bộ hệ thống.
+
+   1. Chuẩn bị file .env local với credential database; không commit hoặc đưa giá trị
+      thật vào báo cáo.
+
+   2. Chạy docker compose up ‐d để khởi tạo hạ tầng.
+
+   3. Áp dụng migration phù hợp cho IdentityDb, WarehouseDb và OrderDb.
+
+   4. Chạy Identity, Catalog, Warehouse, Order bằng launch profile hoặc container im-
+      age riêng.
+
+   5. Chạy ApiGateway sau khi các địa chỉ cluster/port đích đã sẵn sàng.
+
+   6. Kiểm tra Swagger từng service, sau đó kiểm tra Gateway health/UI và một work-
+      flow end-to-end.
+
+9.2 Docker image
+
+Mỗi service deployable có Dockerfile multi-stage. SDK .NET 8 dùng để restore, build
+và publish; ASP.NET runtime chạy artefact ở port 8080. Các image độc lập gồm api-
+gateway, identity-service, catalog-service, warehouse-service và order-service. Muốn
+chạy toàn bộ bằng Compose cần bổ sung service definition, network, environment
+mapping, dependency/health condition và địa chỉ cluster theo tên container thay vì
+localhost.
+
+
+
+
+                                         58
+9.3 CI pipeline
+
+Workflow .github/workflows/ci.yml chạy khi push bất kỳ branch và pull request vào
+master internal-ci. Các job theo thứ tự:
+                                 Bảng 9.1. Các stage của CI
+
+ Job                     Điều kiện                  Tác vụ
+ build-project           Mọi trigger                Restore solution và build Release không
+                                                    restore lại.
+ build-docker            Sau build                  Build năm Docker image với tag CI để
+                                                    kiểm tra Dockerfile.
+ test                    Sau build Docker           Chạy toàn bộ test project Release và xuất
+                                                    kết quả console/TRX theo cấu hình.
+ push-docker             Push branch master         Login GHCR bằng GITHUB_TOKEN
+                                                    và push tag latest/commit SHA.
+
+
+         Pipeline dừng ở registry, chưa có stage deploy lên server. Deployment thật cần
+môi trường đích, migration strategy, rollback, secret store và kiểm tra readiness sau phát
+hành.
+
+9.4 Health check và logging
+
+ApiGateway expose /health và /healthchecks‐ui; cấu hình hiện kiểm tra RabbitMQ,
+Redis, MongoDB, PostgreSQL và hai SQL Server. RabbitMQ Management cho biết
+queue/exchange/message pending; Seq tập trung structured log. Khi điều tra order, truy
+vấn theo CorrelationId và OrderId để nối request HTTP với consumer/saga.
+
+9.5 Quản lý cấu hình và secret
+
+        • Connection string, JWT key, email credential, ZaloPay key và database password
+         phải đến từ environment variable/user-secrets/secret manager.
+
+        • Repo hiện có appsettings local chứa cấu hình nhạy cảm; cần rotate secret trước
+         khi public và tách template không chứa giá trị thật.
+
+        • SEQ_FIRSTRUN_NOAUTHENTICATION=true chỉ phù hợp local; production phải bật
+         authentication và giới hạn network.
+
+                                               59
+    • Không log password, access/refresh token, OTP, payment key hoặc toàn bộ call-
+     back chứa dữ liệu nhạy cảm.
+
+9.6 Runbook kiểm tra workflow Order
+
+   1. Xác nhận tất cả health dependency ở trạng thái Healthy.
+
+   2. Tạo account, verify OTP, signin và lấy JWT.
+
+   3. Tạo category/product; nhập đủ tồn vào Warehouse.
+
+   4. Tạo order qua Gateway và ghi lại OrderId/CorrelationId.
+
+   5. Quan sát OrderSubmitted/AllocateOrder và InventoryAllocated trên Rab-
+     bitMQ/log.
+
+   6. Kiểm tra OrderState chuyển AllocatingStock sang AwaitingPayment.
+
+   7. Dùng callback sandbox/mock-payment trong môi trường test; xác minh Payment
+     và Order Paid.
+
+   8. Chạy luồng hủy trên order hợp lệ; xác minh reservation được xóa và Re-
+     servedQuantity giảm.
+
+9.7 Sự cố thường gặp
+
+
+                         Bảng 9.2. Chẩn đoán vận hành cơ bản
+
+ Triệu chứng              Khả năng nguyên nhân         Kiểm tra/xử lý
+
+ Gateway 404              Route chưa map hoặc path     Đối chiếu ReverseProxy
+                          sai case/prefix              routes; CustomerAd-
+                                                       dress/Payment hiện chưa
+                                                       có route.
+
+ Order kẹt Allocating-    Consumer Ware-               Xem queue, outbox row và
+ Stock                    house/RabbitMQ lỗi hoặc      log cùng CorrelationId.
+                          event chưa dispatch
+
+
+
+
+                                            60
+Triệu chứng            Khả năng nguyên nhân        Kiểm tra/xử lý
+
+Order AwaitingPay-     Callback chưa               Kiểm tra Payment row, Za-
+ment lâu               đến/TransactionId sai       loPay callback log và route
+                                                   trực tiếp PaymentService.
+
+Concurrency 409        Nhiều order tranh cùng      Cho client thử lại phù hợp;
+                       inventory                   kiểm tra xmin và available
+                                                   stock.
+
+Cache trả dữ liệu cũ   Invalidation lỗi/consumer   Xóa key có kiểm soát, kiểm
+                       update name chưa chạy       tra event và bổ sung recon-
+                                                   ciliation.
+
+Health đỏ nhưng API    Một dependency phụ          Mở chi tiết health check,
+chạy                   không sẵn sàng              phân biệt degraded và criti-
+                                                   cal dependency.
+
+
+
+
+                                        61
+                                       Chương 10:
+                         KIỂM THỬ VÀ ĐÁNH GIÁ
+
+10.1 Chiến lược kiểm thử
+
+Repository tổ chức bốn project xUnit tương ứng Identity, Catalog, Warehouse và Order.
+Unit test cô lập dependency ngoài bằng Moq, do đó không cần SQL Server, PostgreSQL,
+MongoDB, Redis, RabbitMQ, SMTP hoặc ZaloPay thật. Cách này cho phản hồi nhanh
+và kiểm tra nhánh nghiệp vụ của service/handler/consumer; nó chưa thay thế integration
+test cho transaction, broker và concurrency.
+
+10.2 Kết quả chạy test
+
+Ngày 10/07/2026, lệnh sau được chạy trên các assembly Debug đã build sẵn để không
+thay đổi mã nguồn WMS:
+
+                         Listing 10.1. Lệnh kiểm tra toàn bộ unit test
+dotnet test WarehouseManagementSystem.sln \
+  ‐‐no‐build ‐‐no‐restore ‐‐configuration Debug
+
+
+
+                          Bảng 10.1. Kết quả unit test theo service
+
+ Test project                    Đạt   Lỗi    Bỏ qua    Phạm vi chính
+ IdentityService.Tests             7      0         0   Signup/OTP và quy tắc địa chỉ mặc
+                                                        định.
+ CatalogService.Tests              8      0         0   Cache, category/product CRUD và
+                                                        update event.
+ WarehouseService.Tests            9      0         0   Warehouse handler, alloca-
+                                                        tion/release và consumer mapping.
+ OrderService.Tests                9      0         0   Create/cancel/query order, callback
+                                                        và PaymentService.
+ Tổng                             33      0         0   Tất cả test hiện có đều đạt.
+
+
+10.3 Các nhóm test đã có
+
+
+
+                                              62
+              Bảng 10.2. Đối chiếu nhóm test với hành vi được xác minh
+
+ Nhóm           Ví dụ test                       Hành vi được kiểm tra
+
+ Identity       Signup thiếu Full-               Validation, conflict, tạo account và
+                Name/trùng email/hợp             OTP.
+                lệ
+
+ Address        Tạo địa chỉ đầu tiên, set        Ownership đầu vào, duy nhất default
+                default, xóa default             và promote địa chỉ còn lại.
+
+ Category       Cache                            Cache-Aside, not found, invalidation
+                hit/missing/create/update        và cập nhật CategoryName ở product.
+                name
+
+ Product        Cache hit, category thiếu,       Validation liên kết, UpdatePro-
+                đổi tên, delete thiếu            ductEvent và not found.
+
+ Warehouse      Create/delete/update/get         Handler, exception, cache invalidation
+                cache                            và cache hit.
+
+ Allocation     Đủ hàng, thiếu hàng, re-         ReservedQuantity/reservation, event
+                lease                            success/fail và hoàn trả tồn.
+
+ Consumer       Allocate/Release con-            Integration command được map đúng
+                sumer mapping                    sang MediatR command.
+
+ Order          Items rỗng, create hợp lệ,       Validation, publish event, ownership
+                cancel sai owner/hợp lệ,         và not found.
+                get thiếu
+
+ Payment        Payment thiếu, callback          Idempotent lookup, cập nhật/payment
+                thành công, ZaloPay suc-         event và adapter behavior.
+                cess/fail
+
+
+10.4 Test case end-to-end cần bổ sung
+
+
+
+
+                                            63
+         Bảng 10.3. Backlog kiểm thử tích hợp và end-to-end ưu tiên
+
+Mã      Mục tiêu               Thiết lập và kết quả mong          Mức ưu tiên
+                               đợi
+
+IT-01   Outbox atomicity       Làm handler lỗi trước com-         Cao
+                               mit; business row và Invento-
+                               ryAllocatedEvent đều không
+                               được phát.
+
+IT-02   Duplicate Allocate-    Gửi cùng MessageId/OrderId         Cao
+        Order                  hai lần; ReservedQuantity và
+                               reservation chỉ tăng một lần.
+
+IT-03   Concurrent last        Hai order tranh lượng tồn          Cao
+        stock                  cuối; tối đa một allocation
+                               thành công, không âm avail-
+                               able stock.
+
+IT-04   Payment trước allo-    PaymentSuccess đến trước           Cao
+        cation                 InventoryAllocated; saga giữ
+                               IsPaid rồi hoàn tất khi alloca-
+                               tion đến.
+
+IT-05   Hủy sau allocation     OrderCancelled tạo release         Cao
+                               đúng tất cả kho và Order
+                               chuyển Cancelled.
+
+IT-06   Callback lặp           Cùng callback gửi nhiều lần;       Cao
+                               payment/event không bị nhân
+                               đôi.
+
+IT-07   Gateway routing        Mọi endpoint public truy cập       Trung bình
+                               được qua Gateway; phát hiện
+                               hai route đang thiếu.
+
+
+
+                                      64
+ Mã           Mục tiêu                Thiết lập và kết quả mong        Mức ưu tiên
+                                      đợi
+
+ IT-08        Auth/RBAC               User thường không gọi được       Cao
+                                      Catalog/Warehouse write,
+                                      GetAll/update status admin-
+                                      only.
+
+ IT-09        Cache consistency       Ghi prod-                        Trung bình
+                                      uct/category/warehouse
+                                      rồi đọc lại không nhận dữ liệu
+                                      stale.
+
+ IT-10        Payment security        MAC sai bị từ chối ở cấu hình    Cao
+                                      production; callback replay
+                                      không thay đổi dữ liệu.
+
+
+10.5 Tiêu chí chấp nhận
+
+    • Unit test hiện có đạt 100% về số test chạy: 33/33, không có test bị skip.
+
+    • Không dùng kết quả unit test để khẳng định RabbitMQ/outbox/concurrency thật
+      đã đúng; cần IT-01 đến IT-06.
+
+    • Order workflow không làm ReservedQuantity > Quantity, release lặp không
+      làm âm reservation và callback lặp không publish lại kết quả.
+
+    • API trả status/ApiResponse nhất quán; endpoint nhạy cảm có JWT, ownership và
+      role policy.
+
+    • Log của một order truy vết được qua CorrelationId/OrderId từ Gateway đến con-
+      sumer/saga.
+
+10.6 Nhận xét chất lượng hiện tại
+
+Bộ test hiện có bao phủ tốt các nhánh service/handler quan trọng và chạy nhanh,
+nhưng chưa đo coverage trong lần kiểm tra này và chưa có test container cho nhiều
+
+                                            65
+database/broker. Rủi ro lớn nhất còn lại nằm ở duplicate delivery của allocation, ordering
+event, outbox thực tế, route Gateway thiếu và phân quyền controller. Đây là các trường
+hợp ưu tiên trước khi đưa hệ thống ra môi trường dùng thật.
+
+
+
+
+                                           66
+                                      Chương 11:
+               KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
+
+11.1 Kết quả đạt được
+
+Đồ án đã xây dựng backend quản lý kho/bán hàng theo năm tiến trình microservice
+và SharedLibrary. Ranh giới Identity, Catalog, Warehouse và Order tương đối rõ; mỗi
+service sở hữu kho dữ liệu riêng. ApiGateway cung cấp entrypoint HTTP cho các
+route chính; RabbitMQ/MassTransit đảm nhiệm command/event; Redis hỗ trợ cache;
+Seq/correlation id hỗ trợ quan sát.
+       Feature Order minh họa đầy đủ nhất cho kiến trúc phân tán: local transaction tạo
+order, Saga điều phối allocation/payment/cancel, WarehouseService giữ invariant tồn
+kho, EF Outbox tăng độ tin cậy publish và release stock thực hiện compensation. Báo
+cáo đã đặc tả 13 use case, lập ma trận truy vết yêu cầu–API–test và kiểm tra 33 unit test:
+tất cả đều đạt.
+
+11.2 Hạn chế và rủi ro
+
+     • Catalog/Warehouse write API, mock-payment và cập nhật trạng thái chưa có role
+       policy tương xứng với actor nghiệp vụ.
+
+     • Gateway thiếu route CustomerAddress/Payment nên chưa bao phủ đúng nguyên
+       tắc một entrypoint.
+
+     • CreateOrder tin ProductName/UnitPrice từ client; đây là rủi ro sửa giá.
+
+     • Callback sandbox bỏ qua MAC sai; RefundNeeded chưa được chuẩn hóa trong
+       PaymentStatus và chưa có hoàn tiền tự động.
+
+     • Outbox/inbox, duplicate allocation, event ordering và concurrency mới chủ yếu
+       được suy luận/test đơn vị, chưa được xác minh bằng integration test với hạ tầng
+       thật.
+
+     • Docker Compose chỉ chạy infrastructure, chưa orchestration toàn bộ application
+       service.
+
+                                           67
+11.3 Hướng phát triển ưu tiên
+
+   1. Hoàn thiện JWT/RBAC/ownership và bảo vệ management endpoint theo policy.
+
+   2. Xác minh giá/tên sản phẩm phía server; bổ sung cart/checkout boundary rõ ràng.
+
+   3. Thêm idempotency key/inbox cho allocation, retry/dead-letter/reconciliation cho
+      message.
+
+   4. Viết integration test bằng container cho PostgreSQL, SQL Server, MongoDB, Re-
+      dis và RabbitMQ; kiểm tra outbox atomicity/race condition.
+
+   5. Chuẩn hóa payment state, bật MAC nghiêm ngặt, chống replay và cài đặt refund
+      workflow.
+
+   6. Bổ sung Gateway route, frontend, production Compose/Kubernetes, secret man-
+      ager, OpenTelemetry và dashboard cảnh báo.
+
+11.4 Đánh giá tổng quát
+
+Project đạt mục tiêu minh họa nhiều pattern quan trọng của microservices trên một work-
+flow có trạng thái dài hạn. Giá trị lớn nhất không nằm ở số lượng công nghệ mà ở việc
+Warehouse giữ quyền sở hữu tồn kho và Order phối hợp qua message thay vì ghi chéo
+database. Để tiến từ đồ án sang hệ thống production, ưu tiên nên là bảo mật, idempotency,
+integration test và vận hành có kiểm soát thay vì tiếp tục bổ sung service mới.
+
+
+
+
+                                           68
+                                    Chương A:
+     DANH SÁCH PORT VÀ ENDPOINT VẬN HÀNH
+
+A.1 Port ứng dụng .NET
+
+
+                    Bảng A.1. Port launch profile của các ứng dụng
+
+Service                     HTTP    HTTPS         Công dụng
+ApiGateway                  5000      7000        Entry point YARP, health và HealthChecks
+                                                  UI.
+IdentityService             5066      7100        Auth, OTP, JWT và CustomerAddress.
+CatalogService              5258      7045        Product/Category, MongoDB và Redis.
+WarehouseService            5005      7243        Warehouse/Inventory/Reservation và con-
+                                                  sumer.
+OrderService                5184      7137        Order/Payment/Saga và consumer.
+
+
+A.2 Route qua ApiGateway
+
+
+                     Bảng A.2. Route được cấu hình trong YARP
+
+ Gateway path                      Đích                       Ghi chú
+
+ /api/Auth/{**catch-all}           Identity:5066              Đã map.
+
+ /api/Category/{**catch-all}       Catalog:5258               Đã map.
+
+ /api/Product/{**catch-all}        Catalog:5258               Đã map.
+
+ /api/Warehouse/{**catch-all} Warehouse:5005                  Đã map.
+
+ /api/Order/{**catch-all}          Order:5184                 Đã map.
+
+ /api/customer-                    Identity:5066              Chưa map; cần bổ sung
+ addresses/{**catch-all}                                      nếu client chỉ dùng Gate-
+                                                              way.
+
+
+
+
+                                             69
+ Gateway path                       Đích                     Ghi chú
+
+ /api/Payment/{**catch-all}         Order:5184               Chưa map; callback hiện
+                                                             gọi trực tiếp hoặc phải bổ
+                                                             sung route.
+
+
+A.3 Port hạ tầng Docker
+
+
+                       Bảng A.3. Port host/container của hạ tầng local
+
+ Thành phần                 Host → con-           Công dụng
+                            tainer
+ RabbitMQ broker            5672 → 5672           AMQP message bus.
+ RabbitMQ UI                15672 → 15672         Quản trị queue/exchange.
+ Redis                      6379 → 6379           Distributed cache.
+ PostgreSQL                 5433 → 5432           WarehouseDb.
+ MongoDB                    27018 → 27017         CatalogDb.
+ SQL Server Identity        1434 → 1433           IdentityDb.
+ SQL Server Order           1435 → 1433           OrderDb.
+ Seq UI                     8081 → 80             Giao diện log.
+ Seq ingest                 5341 → 5341           Nhận log Serilog.
+
+
+A.4 URL debug thường dùng
+
+    • http://localhost:5000/health.
+
+    • http://localhost:5000/healthchecks‐ui.
+
+    • http://localhost:15672 – RabbitMQ Management UI.
+
+    • http://localhost:8081 – Seq UI.
+
+    • Swagger trực tiếp: port 5066, 5258, 5005 và 5184 với suffix /swagger.
+
+         Các port trên được đối chiếu từ launchSettings, ApiGateway appsettings và
+docker-compose trong repository internal-ports. Khi chạy bằng container, ứng dụng
+.NET dùng port nội bộ 8080 và cần mapping/cluster address riêng.
+
+
+
+                                             70
+                                      Chương B:
+                   MA TRẬN TRUY VẾT YÊU CẦU
+
+Ma trận này liên kết yêu cầu, use case, endpoint/message và bằng chứng test hiện có.
+“Chưa có” nghĩa là chưa tìm thấy test trực tiếp trong repository, không đồng nghĩa chức
+năng chắc chắn sai.
+
+                 Bảng B.1. Traceability giữa yêu cầu, UC, cài đặt và kiểm thử
+
+ Yêu cầu UC                API/message chính              Bằng chứng và khoảng trống
+
+ FR-01      UC-01,         /api/Auth/*                    3 AuthServiceTests;
+            02                                            chưa có test JWT ex-
+                                                          piry/refresh/signout/reset đầy
+                                                          đủ.
+
+ FR-02      UC-03          /api/customer-addresses/*      4 CustomerAddressSer-
+                                                          viceTests; controller autho-
+                                                          rization cần integration test.
+
+ FR-03      UC-04,         /api/Category,                 8 Catalog tests; thiếu
+            05             /api/Product, UpdatePro-       integration test Mon-
+                           ductEvent                      goDB/Redis/RabbitMQ.
+
+ FR-04      UC-06–         /api/Warehouse/*               4 warehouse han-
+            09                                            dler test; DirectStock-
+                                                          Out/Transfer/ConfirmOut chưa
+                                                          được test trực tiếp.
+
+ FR-05      UC-10–         /api/Order/*                   5 order handler test; his-
+            12                                            tory/retry/update status chưa
+                                                          được test trực tiếp.
+
+
+
+
+                                             71
+ Yêu cầu UC              API/message chính           Bằng chứng và khoảng trống
+
+ FR-06     UC-10,        AllocateOrderCommand,       3 stock handler + 2 con-
+           12            ReleaseOrderStockCom-       sumer test; thiếu dupli-
+                         mand                        cate/concurrency integration
+                                                     test.
+
+ FR-07     UC-11         /api/Payment/callback,      4 payment test; thiếu MAC
+                         PaymentSuccessEvent         production/replay/refund test.
+
+ FR-08     UC-05         UpdateProductEvent          Product update test xác minh
+                                                     publish; thiếu consumer inte-
+                                                     gration/reconciliation test.
+
+ FR-09     UC-13         /health, Seq, correlation   Chưa có automated test
+                         filters                     health/correlation end-to-end.
+
+ NFR-03    UC-10–        EF Outbox, idempotent       Có unit test nghiệp vụ; chưa
+           12            release/callback            test outbox atomicity với Post-
+                                                     greSQL thật.
+
+ NFR-05    Tất cả        JWT, ownership, MAC         Có cancel ownership/address
+                                                     logic; Catalog/Warehouse
+                                                     RBAC và Payment MAC còn
+                                                     khoảng trống.
+
+ NFR-08    Tất cả        CI workflow, Dockerfile     CI định nghĩa build/test/image;
+                                                     chưa có deploy stage/rollback
+                                                     test.
+
+
+B.1 Ưu tiên hoàn thiện
+
+   1. Bảo vệ các API ghi Catalog/Warehouse và endpoint quản trị bằng JWT,
+      role/policy; thêm ownership cho order query.
+
+   2. Không nhận UnitPrice tin cậy từ client; lấy giá từ Catalog hoặc cart snapshot có
+      chữ ký.
+
+                                            72
+3. Bật kiểm tra MAC ZaloPay ở production và chuẩn hóa RefundNeeded thành trạng
+  thái chính thức.
+
+4. Thêm idempotency/duplicate detection cho AllocateOrder và integration test Out-
+  box/concurrency/event ordering.
+
+5. Bổ sung Gateway route CustomerAddress/Payment và automated route test.
+
+6. Thêm Compose/Kubernetes manifest cho application services, secret manage-
+  ment và deployment rollback.
+
+
+
+
+                                     73
+

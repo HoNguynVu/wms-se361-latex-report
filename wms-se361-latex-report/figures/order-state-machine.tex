@@ -1,22 +1,23 @@
-\resizebox{0.94\textwidth}{!}{%
+\resizebox{\textwidth}{!}{%
 \begin{tikzpicture}[
-  state/.style={draw=black,rounded corners,minimum width=2.5cm,minimum height=0.78cm,align=center,fill=white},
-  arr/.style={-{Latex},thick,draw=black}
+  font=\scriptsize,
+  state/.style={draw=black,rounded corners=2pt,text width=2.55cm,minimum height=0.72cm,align=center,fill=white,inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]},thick,draw=black}
 ]
 \node[state] (initial) at (0,0) {Initial};
-\node[state] (alloc) at (3.4,0) {AllocatingStock};
-\node[state] (pay) at (7.0,0) {AwaitingPayment};
-\node[state] (complete) at (10.6,0) {Completed\\(Order: Paid)};
-\node[state] (failed) at (3.4,-2.1) {Failed};
-\node[state] (cancel) at (7.0,-2.1) {Cancelled};
+\node[state] (alloc) at (4.6,0) {Allocating\\Stock};
+\node[state] (pay) at (9.2,0) {Awaiting\\Payment};
+\node[state] (complete) at (13.8,0) {Completed\\Order: Paid};
+\node[state] (failed) at (4.6,-2.4) {Failed};
+\node[state] (cancel) at (9.2,-2.4) {Cancelled};
 
-\draw[arr] (initial) -- node[above,font=\scriptsize]{OrderSubmitted} (alloc);
-\draw[arr] (alloc) -- node[above,font=\scriptsize]{Allocated, chưa paid} (pay);
-\draw[arr] (pay) -- node[above,font=\scriptsize]{PaymentSuccess} (complete);
-\draw[arr] (alloc) -- node[left,font=\scriptsize]{AllocationFailed} (failed);
-\draw[arr] (alloc) -- node[below,font=\scriptsize]{OrderCancelled} (cancel);
-\draw[arr] (pay) -- node[right,font=\scriptsize]{OrderCancelled + release} (cancel);
-\draw[arr] (alloc) .. controls +(0,1.4) and +(0,1.4) .. node[above,font=\scriptsize]{Paid trước, sau đó Allocated} (complete);
-\path (alloc) edge[arr,loop above] node[font=\scriptsize]{PaymentSuccess: IsPaid=true} (alloc);
+\draw[arr] (initial.east) -- node[above,fill=white,inner sep=1pt]{OrderSubmitted} (alloc.west);
+\draw[arr] (alloc.east) -- node[above,fill=white,inner sep=1pt,align=center]{Allocated,\\chưa paid} (pay.west);
+\draw[arr] (pay.east) -- node[above,fill=white,inner sep=1pt]{PaymentSuccess} (complete.west);
+\draw[arr] (alloc.south) -- node[left,fill=white,inner sep=1pt]{AllocationFailed} (failed.north);
+\draw[arr] (alloc.south east) -- node[above,sloped,fill=white,inner sep=1pt]{OrderCancelled} (cancel.north west);
+\draw[arr] (pay.south) -- node[right,fill=white,inner sep=1pt]{Cancel + release} (cancel.north);
+\draw[arr] (alloc.north east) .. controls (6.2,1.75) and (11.8,1.75) .. node[above,fill=white,inner sep=1pt]{Paid trước, sau đó Allocated} (complete.north);
+\draw[arr] (alloc.north west) .. controls (3.75,1.1) and (5.45,1.1) .. node[above,fill=white,inner sep=1pt]{PaymentSuccess: IsPaid=true} (alloc.north east);
 \end{tikzpicture}%
 }

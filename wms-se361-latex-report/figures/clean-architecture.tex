@@ -1,13 +1,17 @@
+\resizebox{0.96\textwidth}{!}{%
 \begin{tikzpicture}[
-  layer/.style={draw=black,rounded corners,minimum width=11cm,minimum height=0.9cm,align=center,fill=white},
-  arr/.style={-{Latex},thick,draw=black}
+  font=\small,
+  layer/.style={draw=black,rounded corners=2pt,text width=11.8cm,minimum height=0.95cm,align=center,fill=white,inner sep=5pt},
+  arr/.style={-{Latex[length=2mm]},thick,draw=black}
 ]
-\node[layer] (api) {API Layer: Controllers, Consumers, Swagger, Middleware};
-\node[layer,below=0.35cm of api] (app) {Application Layer: Commands, Queries, Handlers, DTOs, Validators, Services};
-\node[layer,below=0.35cm of app] (domain) {Domain Layer: Entities, Domain Events, Repository Interfaces};
-\node[layer,below=0.35cm of domain] (infra) {Infrastructure Layer: DbContext, Repositories, Unit of Work, Cache, Message Bus};
-\draw[arr] (api) -- (app);
-\draw[arr] (app) -- (domain);
-\draw[arr] (infra) -- (domain);
-\draw[arr] (app.east) .. controls +(1.0,0) and +(1.0,0) .. (infra.east);
-\end{tikzpicture}
+\node[layer] (api) at (0,3.0) {API Layer: Controllers, Consumers, Swagger, Middleware};
+\node[layer] (app) at (0,1.8) {Application Layer: Commands, Queries, Handlers, DTOs, Validators, Services};
+\node[layer] (domain) at (0,0.6) {Domain Layer: Entities, Domain Events, Repository Interfaces};
+\node[layer] (infra) at (0,-0.6) {Infrastructure Layer: DbContext, Repositories, Unit of Work, Cache, Message Bus};
+
+\draw[arr] (api.south) -- (app.north);
+\draw[arr] (app.south) -- (domain.north);
+\draw[arr] (infra.north) -- (domain.south);
+\draw[arr] (app.east) -- ++(0.9,0) |- (infra.east);
+\end{tikzpicture}%
+}
