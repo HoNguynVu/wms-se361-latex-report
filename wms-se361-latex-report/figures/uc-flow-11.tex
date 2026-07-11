@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (customer) at (0,0) {Khách hàng\\mở payment URL};
+\node[ucflowstep] (payment) at (3.35,0) {PaymentService\\tạo Payment Pending};
+\node[ucflowexternal] (zalopay) at (6.7,0) {ZaloPay\\thanh toán/callback};
+\node[ucflowstep] (verify) at (10.05,0) {Xác minh HMAC\\cập nhật Payment/Order};
+\node[ucflowexternal] (event) at (13.4,0) {PaymentSuccess\\Event; saga xử lý Paid};
+\draw[ucflowarrow] (customer) -- (payment);
+\draw[ucflowarrow] (payment) -- (zalopay);
+\draw[ucflowarrow] (zalopay) -- (verify);
+\draw[ucflowarrow] (verify) -- (event);
+\end{tikzpicture}%
+}

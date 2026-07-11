@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (staff) at (0,0) {Nhân viên kho\\gọi API kho};
+\node[ucflowstep] (mediatr) at (3.35,0) {Controller/MediatR\\tạo command/query};
+\node[ucflowstep] (handler) at (6.7,0) {Validator + Handler\\xử lý nghiệp vụ};
+\node[ucflowstep] (database) at (10.05,0) {WarehouseDb\\đọc/ghi warehouse};
+\node[ucflowstep] (cache) at (13.4,0) {Redis + DTO\\cập nhật và trả kết quả};
+\draw[ucflowarrow] (staff) -- (mediatr);
+\draw[ucflowarrow] (mediatr) -- (handler);
+\draw[ucflowarrow] (handler) -- (database);
+\draw[ucflowarrow] (database) -- (cache);
+\end{tikzpicture}%
+}

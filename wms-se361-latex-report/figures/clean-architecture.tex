@@ -2,16 +2,17 @@
 \begin{tikzpicture}[
   font=\small,
   layer/.style={draw=black,rounded corners=2pt,text width=11.8cm,minimum height=0.95cm,align=center,fill=white,inner sep=5pt},
-  arr/.style={-{Latex[length=2mm]},thick,draw=black}
+  arr/.style={-{Latex[length=2.4mm,width=1.7mm]},thick,draw=black,
+    shorten <=1pt,shorten >=1pt}
 ]
-\node[layer] (api) at (0,3.0) {API Layer: Controllers, Consumers, Swagger, Middleware};
-\node[layer] (app) at (0,1.8) {Application Layer: Commands, Queries, Handlers, DTOs, Validators, Services};
-\node[layer] (domain) at (0,0.6) {Domain Layer: Entities, Domain Events, Repository Interfaces};
-\node[layer] (infra) at (0,-0.6) {Infrastructure Layer: DbContext, Repositories, Unit of Work, Cache, Message Bus};
+\node[layer] (api) at (0,4.2) {API Layer: Controllers, Consumers, Swagger, Middleware};
+\node[layer] (app) at (0,2.55) {Application Layer: Commands, Queries, Handlers, DTOs, Validators, Services};
+\node[layer] (domain) at (0,0.9) {Domain Layer: Entities, Domain Events, Repository Interfaces};
+\node[layer] (infra) at (0,-0.75) {Infrastructure Layer: DbContext, Repositories, Unit of Work, Cache, Message Bus};
 
 \draw[arr] (api.south) -- (app.north);
 \draw[arr] (app.south) -- (domain.north);
 \draw[arr] (infra.north) -- (domain.south);
-\draw[arr] (app.east) -- ++(0.9,0) |- (infra.east);
+\draw[arr] (app.east) -- ++(1.05,0) |- (infra.east);
 \end{tikzpicture}%
 }

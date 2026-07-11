@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (admin) at (0,0) {Quản trị viên\\CRUD category};
+\node[ucflowstep] (service) at (3.35,0) {CategoryService\\kiểm tra DTO};
+\node[ucflowstep] (mongo) at (6.7,0) {MongoDB\\lưu Categories};
+\node[ucflowstep] (cache) at (10.05,0) {Redis\\vô hiệu cache};
+\node[ucflowstep] (snapshot) at (13.4,0) {Cập nhật\\CategoryName liên quan};
+\draw[ucflowarrow] (admin) -- (service);
+\draw[ucflowarrow] (service) -- (mongo);
+\draw[ucflowarrow] (mongo) -- (cache);
+\draw[ucflowarrow] (cache) -- (snapshot);
+\end{tikzpicture}%
+}

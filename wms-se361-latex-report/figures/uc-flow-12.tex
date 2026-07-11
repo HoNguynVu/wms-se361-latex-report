@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (customer) at (0,0) {Khách hàng\\gửi yêu cầu hủy};
+\node[ucflowstep] (check) at (3.35,0) {Kiểm tra ownership\\và trạng thái order};
+\node[ucflowexternal] (event) at (6.7,0) {OrderCancelled\\Event; khởi động bù trừ};
+\node[ucflowstep] (release) at (10.05,0) {WarehouseService\\nhả StockReservation};
+\node[ucflowstep] (cancelled) at (13.4,0) {OrderDb\\cập nhật Cancelled};
+\draw[ucflowarrow] (customer) -- (check);
+\draw[ucflowarrow] (check) -- (event);
+\draw[ucflowarrow] (event) -- (release);
+\draw[ucflowarrow] (release) -- (cancelled);
+\end{tikzpicture}%
+}

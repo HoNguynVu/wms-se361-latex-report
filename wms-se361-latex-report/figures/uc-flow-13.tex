@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (operator) at (0,0) {Dev/Admin\\mở trang giám sát};
+\node[ucflowstep] (gateway) at (3.35,0) {ApiGateway\\gọi health checks};
+\node[ucflowstep] (health) at (6.7,0) {HealthChecks UI\\tổng hợp hạ tầng};
+\node[ucflowexternal] (tools) at (10.05,0) {RabbitMQ + Seq\\queue và log};
+\node[ucflowstep] (diagnose) at (13.4,0) {CorrelationId hoặc\\OrderId; khoanh vùng};
+\draw[ucflowarrow] (operator) -- (gateway);
+\draw[ucflowarrow] (gateway) -- (health);
+\draw[ucflowarrow] (health) -- (tools);
+\draw[ucflowarrow] (tools) -- (diagnose);
+\end{tikzpicture}%
+}

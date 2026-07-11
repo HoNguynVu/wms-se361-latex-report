@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (staff) at (0,0) {Nhân viên kho\\yêu cầu chuyển};
+\node[ucflowstep] (load) at (3.35,0) {Tải kho nguồn/đích\\và inventory};
+\node[ucflowstep] (validate) at (6.7,0) {Kiểm tra available\\và capacity};
+\node[ucflowstep] (move) at (10.05,0) {Giảm nguồn\\tăng/tạo tồn đích};
+\node[ucflowstep] (persist) at (13.4,0) {Lưu transaction\\xóa cache hai kho};
+\draw[ucflowarrow] (staff) -- (load);
+\draw[ucflowarrow] (load) -- (validate);
+\draw[ucflowarrow] (validate) -- (move);
+\draw[ucflowarrow] (move) -- (persist);
+\end{tikzpicture}%
+}

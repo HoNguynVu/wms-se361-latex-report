@@ -1,7 +1,7 @@
 \chapter{Kiến trúc hệ thống}
 
 \section{Kiến trúc tổng thể}
-Repository gồm năm tiến trình deployable và một SharedLibrary. Client gửi request đến ApiGateway; gateway route HTTP đến service sở hữu use case. Giao tiếp cần kết quả tức thời dùng HTTP, còn workflow Order và đồng bộ ProductName dùng RabbitMQ/MassTransit. Mỗi service ghi kho dữ liệu riêng và phát message để các bounded context khác hội tụ dữ liệu \cite{internal-flow,internal-gateway}.
+Repository gồm năm tiến trình deployable và một SharedLibrary. Client gửi request đến ApiGateway; gateway route HTTP đến service sở hữu use case. Giao tiếp cần kết quả tức thời dùng HTTP, còn workflow Order và đồng bộ ProductName dùng RabbitMQ/MassTransit. Mỗi service ghi kho dữ liệu riêng và phát message để các bounded context khác hội tụ dữ liệu.
 
 \begin{figure}[H]
 \centering

@@ -1,7 +1,7 @@
 \chapter{Triển khai, CI/CD và vận hành}
 
 \section{Mô hình chạy local}
-File \code{docker-compose.yaml} hiện chỉ khởi tạo bảy thành phần hạ tầng: RabbitMQ, Redis, PostgreSQL, MongoDB, hai SQL Server và Seq \cite{repo-docker-compose}. Nó chưa khai báo container cho năm ứng dụng .NET, vì vậy không nên mô tả \code{docker compose up} là khởi động toàn bộ hệ thống.
+File \code{docker-compose.yaml} hiện chỉ khởi tạo bảy thành phần hạ tầng: RabbitMQ, Redis, PostgreSQL, MongoDB, hai SQL Server và Seq. Nó chưa khai báo container cho năm ứng dụng .NET, vì vậy không nên mô tả \code{docker compose up} là khởi động toàn bộ hệ thống.
 
 \begin{enumerate}
   \item Chuẩn bị file \code{.env} local với credential database; không commit hoặc đưa giá trị thật vào báo cáo.
@@ -16,7 +16,7 @@ File \code{docker-compose.yaml} hiện chỉ khởi tạo bảy thành phần h�
 Mỗi service deployable có Dockerfile multi-stage. SDK .NET 8 dùng để restore, build và publish; ASP.NET runtime chạy artefact ở port 8080. Các image độc lập gồm api-gateway, identity-service, catalog-service, warehouse-service và order-service. Muốn chạy toàn bộ bằng Compose cần bổ sung service definition, network, environment mapping, dependency/health condition và địa chỉ cluster theo tên container thay vì \code{localhost}.
 
 \section{CI pipeline}
-Workflow \code{.github/workflows/ci.yml} chạy khi push bất kỳ branch và pull request vào master \cite{internal-ci}. Các job theo thứ tự:
+Workflow \code{.github/workflows/ci.yml} chạy khi push bất kỳ branch và pull request vào master. Các job theo thứ tự:
 
 \begin{table}[H]
 \centering

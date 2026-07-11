@@ -2,7 +2,7 @@
 \label{chap:microservices}
 
 \section{Lý do chọn feature Order}
-Order là feature thể hiện rõ nhất đặc trưng microservices: dữ liệu đơn/thanh toán thuộc OrderService, tồn kho/reservation thuộc WarehouseService, còn kết quả thanh toán do ZaloPay cung cấp. Không service nào được mở transaction trực tiếp trên database của service khác. Vì vậy, một order phải được hoàn thành bằng nhiều local transaction, message và hành động bù trừ \cite{internal-patterns,internal-gateway}.
+Order là feature thể hiện rõ nhất đặc trưng microservices: dữ liệu đơn/thanh toán thuộc OrderService, tồn kho/reservation thuộc WarehouseService, còn kết quả thanh toán do ZaloPay cung cấp. Không service nào được mở transaction trực tiếp trên database của service khác. Vì vậy, một order phải được hoàn thành bằng nhiều local transaction, message và hành động bù trừ.
 
 \begin{figure}[H]
 \centering

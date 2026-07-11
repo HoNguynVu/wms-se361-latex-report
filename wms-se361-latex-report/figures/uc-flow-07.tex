@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (staff) at (0,0) {Nhân viên kho\\nhập số lượng};
+\node[ucflowstep] (validate) at (3.35,0) {Validator\\kiểm tra quantity};
+\node[ucflowexternal] (catalog) at (6.7,0) {CatalogService\\xác minh Product};
+\node[ucflowstep] (upsert) at (10.05,0) {Tạo/tăng Inventory\\kiểm tra capacity};
+\node[ucflowstep] (persist) at (13.4,0) {PostgreSQL + Redis\\lưu và xóa cache};
+\draw[ucflowarrow] (staff) -- (validate);
+\draw[ucflowarrow] (validate) -- (catalog);
+\draw[ucflowarrow] (catalog) -- (upsert);
+\draw[ucflowarrow] (upsert) -- (persist);
+\end{tikzpicture}%
+}

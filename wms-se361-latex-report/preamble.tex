@@ -68,10 +68,6 @@
 \usepackage{fancyhdr}
 \usepackage[hidelinks]{hyperref}
 \usepackage[nameinlink,noabbrev]{cleveref}
-\usepackage{csquotes}
-\usepackage[backend=biber,style=ieee,sorting=none]{biblatex}
-\addbibresource{references.bib}
-\DeclareLanguageMapping{vietnamese}{english}
 
 \pagestyle{fancy}
 \fancyhf{}
@@ -109,7 +105,6 @@
 \renewcommand{\contentsname}{MỤC LỤC}
 \renewcommand{\listtablename}{DANH MỤC BẢNG}
 \renewcommand{\listfigurename}{DANH MỤC HÌNH ẢNH}
-\renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}
 \renewcommand{\tablename}{Bảng}
 \renewcommand{\figurename}{Hình}
 
@@ -149,7 +144,19 @@
   ucboundary/.style={rectangle,rounded corners=4pt,draw=black,dashed,
     inner xsep=14pt,inner ysep=14pt},
   ucassoc/.style={draw=black,thick},
-  ucinclude/.style={draw=black,dashed,-{Latex[length=2mm]},thick}
+  ucinclude/.style={draw=black,dashed,-{Latex[length=2.4mm,width=1.7mm]},
+    thick,shorten <=1pt,shorten >=1pt}
+}
+
+% Thành phần dùng chung cho các sơ đồ luồng của từng use case chi tiết.
+% Các node và mũi tên được giữ đơn sắc để in PDF/A4 rõ ràng.
+\tikzset{
+  ucflowstep/.style={rectangle,rounded corners=2pt,draw=black,thick,
+    text width=2.35cm,minimum height=0.82cm,align=center,fill=white,inner sep=4pt},
+  ucflowexternal/.style={rectangle,rounded corners=2pt,draw=black,thick,dashed,
+    text width=2.35cm,minimum height=0.82cm,align=center,fill=white,inner sep=4pt},
+  ucflowarrow/.style={draw=black,thick,-{Latex[length=2.4mm,width=1.7mm]},
+    shorten <=1pt,shorten >=1pt}
 }
 
 \hypersetup{

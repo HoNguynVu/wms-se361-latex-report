@@ -4,27 +4,27 @@
   uc/.style={usecase,text width=2.65cm,minimum height=0.82cm},
   actor/.style={ucactor,text width=2.25cm,minimum height=0.78cm}
 ]
-\node[actor] (customerId) at (-4.0,2.1) {Khách hàng};
-\node[actor] (admin) at (5.0,5.6) {Quản trị viên};
-\node[actor] (staff) at (1.2,-4.9) {Nhân viên kho};
-\node[actor] (customerOrder) at (14.5,2.1) {Khách hàng};
-\node[actor] (zalopay) at (14.5,0.6) {ZaloPay};
+\node[actor] (customerId) at (-4.6,1.9) {Khách hàng};
+\node[actor] (admin) at (5.0,5.9) {Quản trị viên};
+\node[actor] (staff) at (-4.6,-3.4) {Nhân viên kho};
+\node[actor] (customerOrder) at (14.5,1.9) {Khách hàng};
+\node[actor] (zalopay) at (14.5,0.0) {ZaloPay};
 \node[actor] (dev) at (14.5,-2.4) {Dev / Admin};
 
-\node[uc] (register) at (0,3.6) {UC-01\\Đăng ký, xác thực};
-\node[uc] (login) at (0,2.1) {UC-02\\Đăng nhập};
-\node[uc] (address) at (0,0.6) {UC-03\\Quản lý địa chỉ};
+\node[uc] (register) at (0,3.8) {UC-01\\Đăng ký, xác thực};
+\node[uc] (login) at (0,1.9) {UC-02\\Đăng nhập};
+\node[uc] (address) at (0,0.0) {UC-03\\Quản lý địa chỉ};
 
-\node[uc] (category) at (5.0,3.6) {UC-04\\Quản lý danh mục};
-\node[uc] (product) at (5.0,2.1) {UC-05\\Quản lý sản phẩm};
-\node[uc] (warehouse) at (5.0,0.6) {UC-06\\Quản lý kho};
-\node[uc] (stockin) at (5.0,-0.9) {UC-07\\Nhập kho};
-\node[uc] (stockout) at (5.0,-2.4) {UC-08\\Xuất kho};
-\node[uc] (transfer) at (5.0,-3.9) {UC-09\\Chuyển kho};
+\node[uc] (category) at (5.0,3.8) {UC-04\\Quản lý danh mục};
+\node[uc] (product) at (5.0,1.9) {UC-05\\Quản lý sản phẩm};
+\node[uc] (warehouse) at (5.0,0.0) {UC-06\\Quản lý kho};
+\node[uc] (stockin) at (5.0,-1.7) {UC-07\\Nhập kho};
+\node[uc] (stockout) at (5.0,-3.4) {UC-08\\Xuất kho};
+\node[uc] (transfer) at (5.0,-5.1) {UC-09\\Chuyển kho};
 
-\node[uc] (order) at (10.0,3.6) {UC-10\\Tạo đơn hàng};
-\node[uc] (payment) at (10.0,2.1) {UC-11\\Thanh toán};
-\node[uc] (cancel) at (10.0,0.6) {UC-12\\Hủy đơn hàng};
+\node[uc] (order) at (10.0,3.8) {UC-10\\Tạo đơn hàng};
+\node[uc] (payment) at (10.0,1.9) {UC-11\\Thanh toán};
+\node[uc] (cancel) at (10.0,0.0) {UC-12\\Hủy đơn hàng};
 \node[uc] (monitor) at (10.0,-2.4) {UC-13\\Theo dõi health/log};
 
 \node[ucboundary,fit=(register)(login)(address)(category)(product)(warehouse)(stockin)(stockout)(transfer)(order)(payment)(cancel)(monitor)] (system) {};
@@ -37,14 +37,14 @@
 \draw[ucassoc] (admin.south) -- (category.north);
 \draw[ucassoc] (admin.south) .. controls (4.0,4.7) and (4.0,3.0) .. (product.north west);
 
-\coordinate (staffBus) at (3.15,-3.9);
-\draw[ucassoc] (staff.east) -- ++(0.6,0) |- (staffBus);
+\coordinate (staffBus) at (-2.4,-3.4);
+\draw[ucassoc] (staff.east) -- (staffBus);
 \draw[ucassoc] (staffBus) |- (warehouse.west);
 \draw[ucassoc] (staffBus) |- (stockin.west);
 \draw[ucassoc] (staffBus) |- (stockout.west);
 \draw[ucassoc] (staffBus) |- (transfer.west);
 
-\coordinate (orderBus) at (12.45,2.1);
+\coordinate (orderBus) at (12.45,1.9);
 \draw[ucassoc] (customerOrder.west) -- (orderBus);
 \draw[ucassoc] (orderBus) |- (order.east);
 \draw[ucassoc] (orderBus) -- (payment.east);

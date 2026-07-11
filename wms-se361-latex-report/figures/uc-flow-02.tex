@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (customer) at (0,0) {Khách hàng\\đăng nhập};
+\node[ucflowstep] (account) at (3.35,0) {AuthService\\tìm account};
+\node[ucflowstep] (bcrypt) at (6.7,0) {BCrypt\\kiểm tra mật khẩu};
+\node[ucflowstep] (token) at (10.05,0) {Sinh JWT +\\refresh token};
+\node[ucflowstep] (session) at (13.4,0) {Lưu/revoke token\\quản lý phiên};
+\draw[ucflowarrow] (customer) -- (account);
+\draw[ucflowarrow] (account) -- (bcrypt);
+\draw[ucflowarrow] (bcrypt) -- (token);
+\draw[ucflowarrow] (token) -- (session);
+\end{tikzpicture}%
+}

@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (customer) at (0,0) {Khách hàng\\gọi API địa chỉ};
+\node[ucflowstep] (owner) at (3.35,0) {JWT accountId\\kiểm tra ownership};
+\node[ucflowstep] (crud) at (6.7,0) {CustomerAddress\\tạo/sửa/xóa/xem};
+\node[ucflowstep] (default) at (10.05,0) {Duy trì duy nhất\\một địa chỉ mặc định};
+\node[ucflowstep] (result) at (13.4,0) {IdentityDb\\trả response};
+\draw[ucflowarrow] (customer) -- (owner);
+\draw[ucflowarrow] (owner) -- (crud);
+\draw[ucflowarrow] (crud) -- (default);
+\draw[ucflowarrow] (default) -- (result);
+\end{tikzpicture}%
+}

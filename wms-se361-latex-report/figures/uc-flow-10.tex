@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (customer) at (0,0) {Khách hàng\\POST /api/Order};
+\node[ucflowstep] (order) at (3.35,0) {OrderService\\tạo Pending + items};
+\node[ucflowexternal] (submitted) at (6.7,0) {OrderSubmitted\\Event sau commit};
+\node[ucflowstep] (saga) at (10.05,0) {Order Saga\\AllocateOrder};
+\node[ucflowstep] (reserve) at (13.4,0) {WarehouseService\\giữ tồn / payment URL};
+\draw[ucflowarrow] (customer) -- (order);
+\draw[ucflowarrow] (order) -- (submitted);
+\draw[ucflowarrow] (submitted) -- (saga);
+\draw[ucflowarrow] (saga) -- (reserve);
+\end{tikzpicture}%
+}

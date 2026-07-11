@@ -98,6 +98,13 @@ Dữ liệu vào/ra & Vào: username, fullName, email, password, phone, OTP. Ra:
 Ngoại lệ & Lỗi gửi email, lỗi transaction, email trùng, account không tồn tại, OTP sai/hết hạn/đã dùng. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-01}
+\caption{Luồng xử lý chính của UC-01: đăng ký và xác thực tài khoản}
+\label{fig:uc-flow-01}
+\end{figure}
+
 \subsection{UC-02 -- Đăng nhập và quản lý phiên}
 \begin{ucspec}{Đặc tả UC-02 -- Đăng nhập và quản lý phiên}
 Mã use case & UC-02 \\ \hline
@@ -121,6 +128,13 @@ Ngoại lệ & Sai thông tin đăng nhập, tài khoản không hợp lệ, tok
 Quy tắc bảo mật & Không ghi mật khẩu, JWT secret, email credential hoặc refresh token thật vào log và báo cáo. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-02}
+\caption{Luồng xử lý chính của UC-02: đăng nhập và quản lý phiên}
+\label{fig:uc-flow-02}
+\end{figure}
+
 \subsection{UC-03 -- Quản lý địa chỉ khách hàng}
 \begin{ucspec}{Đặc tả UC-03 -- Quản lý địa chỉ khách hàng}
 Mã use case & UC-03 \\ \hline
@@ -143,6 +157,13 @@ API liên quan & \code{GET/POST /api/customer-addresses}; \code{GET/PUT/DELETE /
 Ngoại lệ & JWT thiếu accountId, địa chỉ không tồn tại, dữ liệu người nhận thiếu hoặc lỗi lưu IdentityDb. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-03}
+\caption{Luồng xử lý chính của UC-03: quản lý địa chỉ khách hàng}
+\label{fig:uc-flow-03}
+\end{figure}
+
 \subsection{UC-04 -- Quản lý danh mục}
 \begin{ucspec}{Đặc tả UC-04 -- Quản lý danh mục}
 Mã use case & UC-04 \\ \hline
@@ -164,6 +185,13 @@ Hậu điều kiện & Category và các snapshot CategoryName liên quan đư�
 API liên quan & \code{GET/POST /api/Category}; \code{GET/PUT/DELETE /api/Category/\{id\}}. \\ \hline
 Khoảng trống hiện tại & Controller chưa gắn \code{[Authorize]} hoặc role Admin; đây là phân quyền cần bổ sung trước khi triển khai thật. \\ \hline
 \end{ucspec}
+
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-04}
+\caption{Luồng xử lý chính của UC-04: quản lý danh mục}
+\label{fig:uc-flow-04}
+\end{figure}
 
 \subsection{UC-05 -- Quản lý sản phẩm}
 \begin{ucspec}{Đặc tả UC-05 -- Quản lý sản phẩm}
@@ -188,6 +216,13 @@ Dữ liệu vào/ra & Name, description, price, categoryId, imageUrl, specificat
 Khoảng trống hiện tại & ProductController chưa bắt buộc JWT/role; việc đồng bộ qua event là eventual consistency, không tức thời. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-05}
+\caption{Luồng xử lý chính của UC-05: quản lý sản phẩm và đồng bộ tồn kho}
+\label{fig:uc-flow-05}
+\end{figure}
+
 \subsection{UC-06 -- Quản lý kho}
 \begin{ucspec}{Đặc tả UC-06 -- Quản lý kho}
 Mã use case & UC-06 \\ \hline
@@ -208,6 +243,13 @@ Hậu điều kiện & WarehouseDb phản ánh thay đổi và cache liên quan 
 API liên quan & \code{GET/POST /api/Warehouse}; \code{GET/PUT/DELETE /api/Warehouse/\{id\}}. \\ \hline
 Khoảng trống hiện tại & WarehouseController có cấu hình JWT ở service nhưng chưa gắn \code{[Authorize]} hoặc policy cho từng action. \\ \hline
 \end{ucspec}
+
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-06}
+\caption{Luồng xử lý chính của UC-06: quản lý kho}
+\label{fig:uc-flow-06}
+\end{figure}
 
 \subsection{UC-07 -- Nhập kho}
 \begin{ucspec}{Đặc tả UC-07 -- Nhập kho}
@@ -232,6 +274,13 @@ Dữ liệu vào/ra & warehouseId, productId, quantity; đầu ra \code{ApiRespo
 Ngoại lệ & CatalogService không phản hồi, lỗi DB, dữ liệu không hợp lệ hoặc vi phạm capacity. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-07}
+\caption{Luồng xử lý chính của UC-07: nhập kho}
+\label{fig:uc-flow-07}
+\end{figure}
+
 \subsection{UC-08 -- Xuất kho trực tiếp}
 \begin{ucspec}{Đặc tả UC-08 -- Xuất kho trực tiếp}
 Mã use case & UC-08 \\ \hline
@@ -253,6 +302,13 @@ Ngoại lệ & Kho/sản phẩm không tồn tại, số lượng không hợp l
 Phân biệt nghiệp vụ & \code{confirm-out} dùng để chốt xuất phần đã giữ cho order; \code{stock-out} là xuất trực tiếp ngoài order. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-08}
+\caption{Luồng xử lý chính của UC-08: xuất kho trực tiếp}
+\label{fig:uc-flow-08}
+\end{figure}
+
 \subsection{UC-09 -- Chuyển kho}
 \begin{ucspec}{Đặc tả UC-09 -- Chuyển kho}
 Mã use case & UC-09 \\ \hline
@@ -273,6 +329,13 @@ Luồng thay thế & Không đủ tồn khả dụng, trùng kho nguồn/đích 
 Hậu điều kiện & Tổng Quantity toàn hệ thống không đổi; phân bố tồn kho giữa hai kho thay đổi; reservation tại nguồn không bị lấy đi. \\ \hline
 Ngoại lệ & Concurrency conflict, kho hoặc inventory không tồn tại, dữ liệu đầu vào sai, lỗi database. \\ \hline
 \end{ucspec}
+
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-09}
+\caption{Luồng xử lý chính của UC-09: chuyển tồn kho giữa hai kho}
+\label{fig:uc-flow-09}
+\end{figure}
 
 \subsection{UC-10 -- Tạo đơn hàng}
 \begin{ucspec}{Đặc tả UC-10 -- Tạo đơn hàng}
@@ -298,6 +361,13 @@ Ngoại lệ & Items rỗng, lỗi OrderDb, RabbitMQ không khả dụng, thiế
 Rủi ro hiện tại & Handler tin ProductName và UnitPrice từ client; production nên lấy snapshot giá/tên từ CatalogService hoặc signed cart để chống sửa giá. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-10}
+\caption{Luồng xử lý chính của UC-10: tạo đơn hàng và khởi động saga}
+\label{fig:uc-flow-10}
+\end{figure}
+
 \subsection{UC-11 -- Thanh toán đơn hàng}
 \begin{ucspec}{Đặc tả UC-11 -- Thanh toán đơn hàng}
 Mã use case & UC-11 \\ \hline
@@ -322,6 +392,13 @@ Ngoại lệ & Payment không tồn tại, callback không parse được, ZaloP
 Rủi ro hiện tại & Code đang ghi cảnh báo nhưng bỏ qua MAC sai ở sandbox; bắt buộc bật kiểm tra MAC nghiêm ngặt ở production. Endpoint mock-payment chỉ phục vụ kiểm thử. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-11}
+\caption{Luồng xử lý chính của UC-11: thanh toán đơn hàng}
+\label{fig:uc-flow-11}
+\end{figure}
+
 \subsection{UC-12 -- Hủy đơn hàng}
 \begin{ucspec}{Đặc tả UC-12 -- Hủy đơn hàng}
 Mã use case & UC-12 \\ \hline
@@ -345,6 +422,13 @@ Ngoại lệ & Sai ownership, trạng thái không cho hủy, saga chưa tồn t
 Quy tắc & Không giảm Quantity khi nhả giữ; chỉ giảm ReservedQuantity. \\ \hline
 \end{ucspec}
 
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-12}
+\caption{Luồng xử lý chính của UC-12: hủy đơn hàng và bù trừ tồn kho}
+\label{fig:uc-flow-12}
+\end{figure}
+
 \subsection{UC-13 -- Theo dõi health và log}
 \begin{ucspec}{Đặc tả UC-13 -- Theo dõi health và log}
 Mã use case & UC-13 \\ \hline
@@ -367,6 +451,13 @@ Hậu điều kiện & Sự cố được khoanh vùng, có log/correlation id h
 Ngoại lệ & Seq/RabbitMQ UI không truy cập được, log thiếu correlation id, credential quản trị sai hoặc health check timeout. \\ \hline
 Bảo mật & Không công khai UI quản trị, connection string hay credential; áp dụng authentication/network policy khi triển khai ngoài local. \\ \hline
 \end{ucspec}
+
+\begin{figure}[H]
+\centering
+\input{figures/uc-flow-13}
+\caption{Luồng xử lý chính của UC-13: theo dõi health và log}
+\label{fig:uc-flow-13}
+\end{figure}
 
 \section{Ma trận actor, quyền và hiện trạng cài đặt}
 \begin{longtable}{|L{0.19\textwidth}|L{0.27\textwidth}|L{0.17\textwidth}|L{0.25\textwidth}|}

@@ -3,8 +3,11 @@
   font=\scriptsize,
   entity/.style={draw=black,rounded corners=2pt,text width=2.85cm,minimum height=0.72cm,align=center,fill=white,inner sep=4pt},
   group/.style={draw=black,dashed,rounded corners=2pt,inner xsep=10pt,inner ysep=10pt},
-  arr/.style={-{Latex[length=2mm]},thick,draw=black},
-  ref/.style={-{Latex[length=2mm]},thick,dashed,draw=black}
+  arr/.style={-{Latex[length=2.4mm,width=1.7mm]},thick,draw=black,
+    shorten <=1pt,shorten >=1pt},
+  ref/.style={-{Latex[length=2.4mm,width=1.7mm]},thick,dashed,draw=black,
+    shorten <=1pt,shorten >=1pt},
+  relation line/.style={thick,draw=black}
 ]
 \node[entity] (account) at (0,3.2) {Account};
 \node[entity] (address) at (0,1.9) {CustomerAddress};
@@ -20,26 +23,28 @@
 \node[entity] (item) at (0,-1.5) {OrderItem};
 \node[entity] (payment) at (0,-2.8) {Payment};
 \node[entity] (state) at (0,-4.1) {OrderState};
-\node[group,fit=(order)(item)(payment)(state)] (orderGroup) {};
+\coordinate (orderCorridor) at (-2.65,-2.2);
+\node[group,fit=(order)(item)(payment)(state)(orderCorridor)] (orderGroup) {};
 \node[fill=white,font=\bfseries,inner xsep=3pt] at (orderGroup.north) {OrderDb};
 
 \node[entity] (inventory) at (8.4,-0.8) {Inventory};
 \node[entity] (warehouse) at (8.4,-2.1) {Warehouse};
 \node[entity] (reservation) at (8.4,-3.4) {StockReservation};
-\node[group,fit=(inventory)(warehouse)(reservation)] (warehouseGroup) {};
+\coordinate (stockCorridor) at (5.75,-2.1);
+\node[group,fit=(inventory)(warehouse)(reservation)(stockCorridor)] (warehouseGroup) {};
 \node[fill=white,font=\bfseries,inner xsep=3pt] at (warehouseGroup.north) {WarehouseDb};
 
 \draw[arr] (account.south) -- node[right,fill=white,inner sep=1pt]{1--n} (address.north);
 \draw[arr] (product.south) -- node[right,fill=white,inner sep=1pt]{n--1} (category.north);
 \draw[arr] (order.south) -- node[right,fill=white,inner sep=1pt]{1--n} (item.north);
 
-\coordinate (orderRelBus) at ($(order.west)+(-0.35,0)$);
-\draw[arr] (order.west) -- (orderRelBus);
+\coordinate (orderRelBus) at (-2.45,-0.2);
+\draw[relation line] (order.west) -- (orderRelBus);
 \draw[arr] (orderRelBus) |- node[pos=0.66,left,fill=white,inner sep=1pt]{1--1} (payment.west);
 \draw[arr] (orderRelBus) |- node[pos=0.72,left,fill=white,inner sep=1pt]{1--1} (state.west);
 
 \draw[arr] (inventory.south) -- node[right,fill=white,inner sep=1pt]{n--1} (warehouse.north);
-\coordinate (stockRelBus) at ($(reservation.west)+(-0.35,0)$);
+\coordinate (stockRelBus) at (5.95,-3.4);
 \draw[arr] (reservation.west) -- (stockRelBus) |- node[pos=0.72,left,fill=white,inner sep=1pt]{n--1} (inventory.west);
 
 \draw[ref] ($(orderGroup.north west)+(0.15,0)$) -- node[left,fill=white,inner sep=1pt]{AccountId} ($(identityGroup.south west)+(0.15,0)$);

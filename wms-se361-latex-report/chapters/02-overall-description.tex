@@ -1,7 +1,7 @@
 \chapter{Mô tả tổng quan}
 
 \section{Góc nhìn sản phẩm}
-\projectname{} là backend quản lý kho kết hợp bán hàng trực tuyến. Hệ thống không phải một ứng dụng đơn lẻ mà là tập các tiến trình triển khai độc lập: ApiGateway, IdentityService, CatalogService, WarehouseService và OrderService. SharedLibrary cung cấp contract và thành phần dùng chung nhưng không phải service triển khai độc lập. Client truy cập HTTP qua YARP Gateway; các workflow cần phối hợp nhiều bounded context dùng RabbitMQ/MassTransit \cite{internal-flow}.
+\projectname{} là backend quản lý kho kết hợp bán hàng trực tuyến. Hệ thống không phải một ứng dụng đơn lẻ mà là tập các tiến trình triển khai độc lập: ApiGateway, IdentityService, CatalogService, WarehouseService và OrderService. SharedLibrary cung cấp contract và thành phần dùng chung nhưng không phải service triển khai độc lập. Client truy cập HTTP qua YARP Gateway; các workflow cần phối hợp nhiều bounded context dùng RabbitMQ/MassTransit.
 
 Phiên bản repository hiện tại tập trung vào backend và hạ tầng local, chưa có frontend trong solution. Vì vậy, phạm vi đánh giá dựa trên REST API, Swagger, unit test, message consumer, saga state và cấu hình Docker/CI.
 

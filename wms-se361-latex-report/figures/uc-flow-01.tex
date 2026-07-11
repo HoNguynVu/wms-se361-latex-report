@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (customer) at (0,0) {Khách hàng\\gửi đăng ký};
+\node[ucflowstep] (auth) at (3.35,0) {AuthService\\kiểm tra dữ liệu};
+\node[ucflowstep] (store) at (6.7,0) {IdentityDb\\lưu Account + OTP};
+\node[ucflowexternal] (email) at (10.05,0) {EmailService\\gửi mã OTP};
+\node[ucflowstep] (active) at (13.4,0) {Xác minh OTP\\kích hoạt account};
+\draw[ucflowarrow] (customer) -- (auth);
+\draw[ucflowarrow] (auth) -- (store);
+\draw[ucflowarrow] (store) -- (email);
+\draw[ucflowarrow] (email) -- (active);
+\end{tikzpicture}%
+}

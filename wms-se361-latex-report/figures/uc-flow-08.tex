@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (staff) at (0,0) {Nhân viên kho\\yêu cầu xuất};
+\node[ucflowstep] (validate) at (3.35,0) {Validator\\kiểm tra dữ liệu};
+\node[ucflowstep] (available) at (6.7,0) {Tính AvailableStock\\Quantity - Reserved};
+\node[ucflowstep] (decrease) at (10.05,0) {Giảm Quantity\\không dùng Reserved};
+\node[ucflowstep] (persist) at (13.4,0) {WarehouseDb + Redis\\lưu và xóa cache};
+\draw[ucflowarrow] (staff) -- (validate);
+\draw[ucflowarrow] (validate) -- (available);
+\draw[ucflowarrow] (available) -- (decrease);
+\draw[ucflowarrow] (decrease) -- (persist);
+\end{tikzpicture}%
+}

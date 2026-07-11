@@ -2,14 +2,15 @@
 \begin{tikzpicture}[
   font=\scriptsize,
   state/.style={draw=black,rounded corners=2pt,text width=2.55cm,minimum height=0.72cm,align=center,fill=white,inner sep=4pt},
-  arr/.style={-{Latex[length=2mm]},thick,draw=black}
+  arr/.style={-{Latex[length=2.4mm,width=1.7mm]},thick,draw=black,
+    shorten <=1pt,shorten >=1pt}
 ]
 \node[state] (initial) at (0,0) {Initial};
-\node[state] (alloc) at (4.6,0) {Allocating\\Stock};
-\node[state] (pay) at (9.2,0) {Awaiting\\Payment};
-\node[state] (complete) at (13.8,0) {Completed\\Order: Paid};
-\node[state] (failed) at (4.6,-2.4) {Failed};
-\node[state] (cancel) at (9.2,-2.4) {Cancelled};
+\node[state] (alloc) at (5.0,0) {Allocating\\Stock};
+\node[state] (pay) at (10.0,0) {Awaiting\\Payment};
+\node[state] (complete) at (15.0,0) {Completed\\Order: Paid};
+\node[state] (failed) at (5.0,-2.5) {Failed};
+\node[state] (cancel) at (10.0,-2.5) {Cancelled};
 
 \draw[arr] (initial.east) -- node[above,fill=white,inner sep=1pt]{OrderSubmitted} (alloc.west);
 \draw[arr] (alloc.east) -- node[above,fill=white,inner sep=1pt,align=center]{Allocated,\\chưa paid} (pay.west);
@@ -17,7 +18,7 @@
 \draw[arr] (alloc.south) -- node[left,fill=white,inner sep=1pt]{AllocationFailed} (failed.north);
 \draw[arr] (alloc.south east) -- node[above,sloped,fill=white,inner sep=1pt]{OrderCancelled} (cancel.north west);
 \draw[arr] (pay.south) -- node[right,fill=white,inner sep=1pt]{Cancel + release} (cancel.north);
-\draw[arr] (alloc.north east) .. controls (6.2,1.75) and (11.8,1.75) .. node[above,fill=white,inner sep=1pt]{Paid trước, sau đó Allocated} (complete.north);
-\draw[arr] (alloc.north west) .. controls (3.75,1.1) and (5.45,1.1) .. node[above,fill=white,inner sep=1pt]{PaymentSuccess: IsPaid=true} (alloc.north east);
+\draw[arr] (alloc.north east) .. controls (6.8,1.85) and (12.9,1.85) .. node[above,fill=white,inner sep=1pt]{Paid trước, sau đó Allocated} (complete.north);
+\draw[arr] (alloc.north west) .. controls (4.05,1.2) and (5.95,1.2) .. node[above,fill=white,inner sep=1pt]{PaymentSuccess: IsPaid=true} (alloc.north east);
 \end{tikzpicture}%
 }

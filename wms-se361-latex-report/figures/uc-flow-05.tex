@@ -1,0 +1,13 @@
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize]
+\node[ucflowexternal] (admin) at (0,0) {Quản trị viên\\CRUD product};
+\node[ucflowstep] (service) at (3.35,0) {ProductService\\kiểm tra category};
+\node[ucflowstep] (mongo) at (6.7,0) {MongoDB + Redis\\lưu và xóa cache};
+\node[ucflowexternal] (event) at (10.05,0) {UpdateProduct\\Event khi đổi tên};
+\node[ucflowstep] (warehouse) at (13.4,0) {WarehouseService\\đồng bộ ProductName};
+\draw[ucflowarrow] (admin) -- (service);
+\draw[ucflowarrow] (service) -- (mongo);
+\draw[ucflowarrow] (mongo) -- (event);
+\draw[ucflowarrow] (event) -- (warehouse);
+\end{tikzpicture}%
+}

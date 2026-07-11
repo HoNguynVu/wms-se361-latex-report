@@ -5,14 +5,14 @@
   actor/.style={ucactor,text width=2.35cm,minimum height=0.8cm}
 ]
 \node[actor] (customer) at (-2.8,0.4) {Khách hàng};
-\node[actor] (mail) at (10.8,2.8) {Dịch vụ email};
+\node[actor] (mail) at (12.5,2.8) {Dịch vụ email};
 
 \node[uc] (signup) at (1.8,2.8) {Đăng ký tài khoản};
 \node[uc] (signin) at (1.8,1.2) {Đăng nhập};
 \node[uc] (reset) at (1.8,-0.4) {Đặt lại mật khẩu};
 \node[uc] (address) at (1.8,-2.0) {Quản lý địa chỉ nhận hàng};
-\node[uc] (verify) at (6.8,2.8) {Xác thực OTP};
-\node[uc] (refresh) at (6.8,1.2) {Quản lý phiên đăng nhập};
+\node[uc] (verify) at (7.8,2.8) {Xác thực OTP};
+\node[uc] (refresh) at (7.8,1.2) {Quản lý phiên đăng nhập};
 
 \node[ucboundary,fit=(signup)(signin)(reset)(address)(verify)(refresh)] (system) {};
 \node[fill=white,font=\bfseries,inner xsep=4pt] at (system.north) {IdentityService};
@@ -27,6 +27,6 @@
 
 \draw[ucinclude] (signup.east) -- node[above,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (verify.west);
 \draw[ucinclude] (signin.east) -- node[above,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (refresh.west);
-\draw[ucinclude] (reset.east) .. controls (4.4,-0.2) and (4.8,2.2) .. node[pos=0.44,right,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (verify.south);
+\draw[ucinclude] (reset.east) .. controls (4.7,-0.2) and (5.45,2.2) .. node[pos=0.44,right,fill=white,inner sep=1pt,font=\scriptsize]{\textless\textless include\textgreater\textgreater} (verify.south);
 \end{tikzpicture}%
 }
